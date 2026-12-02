@@ -108,6 +108,7 @@
     primaryColor: '#0f4c3a',
     accentColor: '#c59b43',
     sidebarColor: '#0e1f1a',
+    requireLogin: true,
     expiryWarningDays: 14,
     integrations: {
       geminiApiKey: '',

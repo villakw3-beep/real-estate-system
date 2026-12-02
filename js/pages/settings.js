@@ -36,6 +36,7 @@
             <button class="tab-btn ${activeTab === 'identity' ? 'active' : ''}" data-tab="identity">الهوية والشعار والتواصل</button>
             <button class="tab-btn ${activeTab === 'theme' ? 'active' : ''}" data-tab="theme">الألوان والمظهر</button>
             <button class="tab-btn ${activeTab === 'types' ? 'active' : ''}" data-tab="types">أنواع العقارات والترقيم</button>
+            <button class="tab-btn ${activeTab === 'security' ? 'active' : ''}" data-tab="security">الأمان وصلاحيات الدخول</button>
             <button class="tab-btn ${activeTab === 'future' ? 'active' : ''}" data-tab="future">التكاملات المستقبلية والنسخ الاحتياطي</button>
           </div>
 
@@ -342,6 +343,112 @@
             RE.storage.commit();
             toast(`تم إضافة نوع "${label}" ببادئة ${prefix}`, 'success');
             paint();
+          };
+        }
+
+        if (activeTab === 'security') {
+          const activeUser = RE.auth.getActiveUser();
+          const requireLogin = s.requireLogin !== false;
+          body.innerHTML = `
+            <div class="grid grid-2" style="align-items:start;">
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">${icon('shield')} إعدادات الحماية وصلاحيات الدخول</h3>
+                  <span class="badge ${requireLogin ? 'badge-success' : 'badge-warning'}">${requireLogin ? 'بوابة الدخول مفعّلة' : 'مفتوحة بدون كلمة مرور'}</span>
+                </div>
+                <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+                  <p style="margin:0;font-size:13.5px;color:var(--text-secondary);">
+                    عند تفعيل بوابة الدخول، يُطلب اسم المستخدم وكلمة المرور قبل فتح النظام الإداري، مع بقاء روابط مشاركة المكاتب المتعاونة الخاصة عاملة بشكل مستقل.
+                  </p>
+
+                  ${activeUser ? `
+                    <div style="background:var(--bg-surface-2);padding:12px 14px;border-radius:12px;border:1px solid var(--border-color);font-size:13.5px;display:flex;flex-direction:column;gap:4px;">
+                      <div>الحساب الحالي: <strong>${esc(activeUser.name)}</strong> (<span dir="ltr">@${esc(activeUser.username || '')}</span>)</div>
+                      <div>الدور: <strong>${esc(activeUser.roleLabel)}</strong> • الصلاحيات: <strong>${(activeUser.permissions || []).length} صلاحية</strong></div>
+                    </div>
+                  ` : ''}
+
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="button" id="sec-toggle-login" class="btn ${requireLogin ? 'btn-outline' : 'btn-primary'}">
+                      ${requireLogin ? 'تعطيل طلب تسجيل الدخول' : 'تفعيل طلب تسجيل الدخول'}
+                    </button>
+                    ${RE.auth.can('users.manage') ? `
+                      <button type="button" id="sec-open-users" class="btn btn-primary">إدارة المستخدمين وكلمات المرور والصلاحيات</button>
+                    ` : ''}
+                    ${requireLogin ? `<button type="button" id="sec-logout-now" class="btn btn-danger">تسجيل الخروج الآن</button>` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <form id="change-my-pw-form" class="card">
+                <div class="card-header"><h3 class="card-title">تغيير كلمة المرور لحسابي الحالي</h3></div>
+                <div class="card-body">
+                  <div class="form-grid">
+                    <div class="field col-12">
+                      <label>كلمة المرور الحالية <span class="req">*</span></label>
+                      <input id="cp-old" type="password" class="input" dir="ltr" autocomplete="current-password" required />
+                    </div>
+                    <div class="field col-6">
+                      <label>كلمة المرور الجديدة <span class="req">*</span></label>
+                      <input id="cp-new" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="6 أحرف على الأقل" required />
+                    </div>
+                    <div class="field col-6">
+                      <label>تأكيد كلمة المرور الجديدة <span class="req">*</span></label>
+                      <input id="cp-confirm" type="password" class="input" dir="ltr" autocomplete="new-password" required />
+                    </div>
+                  </div>
+                </div>
+                <div class="card-header" style="border-top:1px solid var(--border-color);border-bottom:none;justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
+                </div>
+              </form>
+            </div>
+          `;
+
+          body.querySelector('#sec-toggle-login').onclick = () => {
+            const nextState = !(s.requireLogin !== false);
+            s.requireLogin = nextState;
+            RE.storage.commit();
+            if (nextState && activeUser) {
+              RE.auth.setSessionUser(activeUser.id, true);
+            }
+            RE.bus.emit('settings:updated', s);
+            toast(nextState ? 'تم تفعيل حماية الدخول بكلمة مرور' : 'تم تعطيل بوابة الدخول', 'success');
+            paint();
+          };
+
+          const usersBtn = body.querySelector('#sec-open-users');
+          if (usersBtn) usersBtn.onclick = () => RE.router.go('users');
+
+          const logoutNowBtn = body.querySelector('#sec-logout-now');
+          if (logoutNowBtn) {
+            logoutNowBtn.onclick = () => {
+              RE.auth.logout();
+              RE.router.showLogin('dashboard');
+              toast('تم تسجيل الخروج بنجاح', 'info');
+            };
+          }
+
+          body.querySelector('#change-my-pw-form').onsubmit = (e) => {
+            e.preventDefault();
+            if (!activeUser) return toast('لا يوجد مستخدم نشط', 'danger');
+            const oldPw = body.querySelector('#cp-old').value;
+            const newPw = body.querySelector('#cp-new').value;
+            const confirmPw = body.querySelector('#cp-confirm').value;
+
+            if (!RE.auth.verifyPassword(activeUser, oldPw)) {
+              return toast('كلمة المرور الحالية غير صحيحة', 'danger');
+            }
+            if (newPw.length < 6) {
+              return toast('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل', 'warning');
+            }
+            if (newPw !== confirmPw) {
+              return toast('تأكيد كلمة المرور غير مطابق', 'warning');
+            }
+
+            RE.auth.changePassword(activeUser.id, newPw);
+            body.querySelector('#change-my-pw-form').reset();
+            toast('تم تحديث كلمة المرور بنجاح', 'success');
           };
         }
 

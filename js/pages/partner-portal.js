@@ -46,7 +46,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <span style="font-size:12.5px;color:var(--text-secondary);">📞 ${esc(settings.phone)}</span>
-                <button id="portal-exit-btn" class="btn btn-outline btn-sm">العودة للنظام الإداري</button>
+                <button id="portal-exit-btn" class="btn btn-outline btn-sm">${RE.auth.isAuthenticated() ? 'العودة للنظام الإداري' : 'دخول الإدارة'}</button>
               </div>
             </div>
           </header>

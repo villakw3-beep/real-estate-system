@@ -23,6 +23,14 @@
                 <input id="um-name" class="input" value="${esc(editUser?.name || '')}" required />
               </div>
               <div class="field col-6">
+                <label>اسم المستخدم للدخول <span class="req">*</span></label>
+                <input id="um-username" class="input" dir="ltr" value="${esc(editUser?.username || '')}" placeholder="username" required />
+              </div>
+              <div class="field col-6">
+                <label>${editUser ? 'كلمة مرور جديدة (اتركه فارغاً للإبقاء)' : 'كلمة المرور <span class="req">*</span>'}</label>
+                <input id="um-password" type="password" class="input" dir="ltr" placeholder="${editUser ? '••••••••' : '6 أحرف على الأقل'}" ${editUser ? '' : 'required'} />
+              </div>
+              <div class="field col-6">
                 <label>البريد الإلكتروني</label>
                 <input id="um-email" type="email" class="input" dir="ltr" value="${esc(editUser?.email || '')}" />
               </div>
@@ -68,19 +76,40 @@
         modal.querySelector('#um-cancel').onclick = closeModal;
         modal.querySelector('#um-save').onclick = () => {
           const name = modal.querySelector('#um-name').value.trim();
-          if (!name) return toast('يرجى إدخال اسم المستخدم', 'warning');
+          const username = modal.querySelector('#um-username').value.trim();
+          const password = modal.querySelector('#um-password').value;
+
+          if (!name || !username) return toast('يرجى إدخال الاسم الكامل واسم المستخدم للدخول', 'warning');
+          if (/\s/.test(username)) return toast('اسم المستخدم يجب أن يكون بدون مسافات', 'warning');
+
+          const dupUser = (state.users || []).some(
+            (u) => (!editUser || u.id !== editUser.id) && String(u.username || '').trim().toLowerCase() === username.toLowerCase()
+          );
+          if (dupUser) return toast('اسم المستخدم مستخدم مسبقاً لموظف آخر', 'danger');
+
+          if (!editUser && password.length < 6) {
+            return toast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'warning');
+          }
+          if (editUser && password && password.length < 6) {
+            return toast('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل', 'warning');
+          }
+
           const role = modal.querySelector('#um-role').value;
           const roleLabel = RE.ROLE_TEMPLATES[role]?.label || role;
           const permissions = Array.from(modal.querySelectorAll('.um-perm-cb:checked')).map((c) => c.value);
 
           const payload = {
             name,
+            username,
             email: modal.querySelector('#um-email').value.trim(),
             phone: modal.querySelector('#um-phone').value.trim(),
             role,
             roleLabel,
             permissions
           };
+          if (password) {
+            payload.passwordHash = RE.auth.hashPassword(password);
+          }
 
           if (editUser) {
             Object.assign(editUser, payload);
@@ -130,6 +159,7 @@
                         <td>
                           <strong>${esc(u.name)}</strong>
                           ${isActiveSession ? '<span class="badge badge-accent" style="margin-right:6px;">الجلسة الحالية</span>' : ''}
+                          ${u.username ? `<div dir="ltr" style="font-size:12px;color:var(--text-muted);text-align:right;">@${esc(u.username)}</div>` : ''}
                         </td>
                         <td><span class="badge badge-primary">${esc(u.roleLabel)}</span></td>
                         <td style="font-size:12.5px;color:var(--text-secondary);">${esc(u.email || '—')}<br/>${esc(u.phone || '')}</td>
@@ -160,8 +190,7 @@
         });
         container.querySelectorAll('[data-switch-user]').forEach((b) => {
           b.onclick = () => {
-            state.activeUserId = b.dataset.switchUser;
-            RE.storage.commit();
+            RE.auth.setSessionUser(b.dataset.switchUser);
             RE.bus.emit('auth:changed');
             toast('تم تبديل المستخدم النشط', 'success');
             RE.router.go('dashboard');

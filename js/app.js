@@ -67,22 +67,9 @@
     }
   }
 
-  // Auth & RBAC Helper
-  RE.auth = {
-    getActiveUser() {
-      const state = RE.storage.getState();
-      return (state.users || []).find((u) => u.id === state.activeUserId) || (state.users || [])[0] || null;
-    },
-    can(permission) {
-      if (!permission) return true;
-      const user = this.getActiveUser();
-      if (!user) return true;
-      return (user.permissions || []).includes(permission);
-    }
-  };
-
   let currentRoute = 'dashboard';
   let currentParams = {};
+  let pendingRoute = 'dashboard';
 
   function renderSidebar() {
     const nav = document.getElementById('sidebar-nav');
@@ -123,9 +110,14 @@
       document.getElementById('sidebar-user-avatar').textContent = user.name.charAt(0);
     }
 
-    // Update Quick Add Button Visibility
+    // Update Quick Add Button & Logout Button Visibility
     const quickAdd = document.getElementById('quick-add-prop-btn');
     if (quickAdd) quickAdd.classList.toggle('hidden', !RE.auth.can('properties.create'));
+    const logoutBtn = document.getElementById('sidebar-logout-btn');
+    if (logoutBtn) {
+      const requireLogin = RE.storage.getState().settings?.requireLogin !== false;
+      logoutBtn.classList.toggle('hidden', !requireLogin);
+    }
   }
 
   function updateNotificationUI() {
@@ -200,13 +192,29 @@
   }
 
   RE.router = {
+    showLogin(redirectRoute = 'dashboard') {
+      pendingRoute = redirectRoute || 'dashboard';
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('partner-portal-shell').classList.add('hidden');
+      const authShell = document.getElementById('auth-shell');
+      authShell.classList.remove('hidden');
+      RE.pages.login.render(authShell, { redirectRoute: pendingRoute });
+      global.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+
     go(routeId, params = {}) {
+      if (!RE.auth.isAuthenticated()) {
+        this.showLogin(routeId || 'dashboard');
+        return;
+      }
+
       const navDef = RE.NAV_ITEMS.find((n) => n.id === routeId);
       if (navDef && !RE.auth.can(navDef.permission)) {
         RE.ui.toast('ليس لديك صلاحية للوصول إلى هذا القسم', 'danger');
         routeId = 'dashboard';
       }
 
+      document.getElementById('auth-shell').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
       document.getElementById('partner-portal-shell').classList.add('hidden');
 
@@ -231,6 +239,7 @@
     },
 
     openPartnerPortal(token) {
+      document.getElementById('auth-shell').classList.add('hidden');
       document.getElementById('app-shell').classList.add('hidden');
       const portal = document.getElementById('partner-portal-shell');
       portal.classList.remove('hidden');
@@ -240,8 +249,11 @@
 
     exitPartnerPortal() {
       document.getElementById('partner-portal-shell').classList.add('hidden');
-      document.getElementById('app-shell').classList.remove('hidden');
-      this.go('partners');
+      if (RE.auth.isAuthenticated()) {
+        this.go('partners');
+      } else {
+        this.showLogin('dashboard');
+      }
     }
   };
 
@@ -263,6 +275,7 @@
   async function bootstrap() {
     await RE.storage.init();
     await RE.seed.ensureSeedData();
+    RE.auth.ensureUserCredentials();
     await RE.storage.preloadAllMedia();
 
     RE.notifications.initListeners();
@@ -275,9 +288,12 @@
     RE.bus.on('settings:updated', () => {
       applySettingsToDOM();
       // Re-render current page if needed so currency/company name changes reflect everywhere
-      if (global.location.hash.startsWith('#/share/')) {
+      const authShell = document.getElementById('auth-shell');
+      if (authShell && !authShell.classList.contains('hidden')) {
+        RE.pages.login.render(authShell, { redirectRoute: pendingRoute });
+      } else if (global.location.hash.startsWith('#/share/')) {
         handleHashChange();
-      } else {
+      } else if (RE.auth.isAuthenticated()) {
         const page = RE.pages[currentRoute];
         if (page) page.render(document.getElementById('page-content'), currentParams);
       }
@@ -290,6 +306,16 @@
     document.getElementById('mobile-menu-btn').onclick = openMobileSidebar;
     document.getElementById('sidebar-close-btn').onclick = closeMobileSidebar;
     document.getElementById('sidebar-backdrop').onclick = closeMobileSidebar;
+
+    const logoutBtn = document.getElementById('sidebar-logout-btn');
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        RE.auth.logout();
+        closeMobileSidebar();
+        RE.router.showLogin('dashboard');
+        RE.ui.toast('تم تسجيل الخروج بنجاح', 'info');
+      };
+    }
 
     document.getElementById('theme-toggle-btn').onclick = () => {
       const s = RE.storage.getState().settings;

@@ -301,6 +301,7 @@
     print-color-adjust: exact !important;
   }
 
+  #auth-shell,
   #app-shell,
   #partner-portal-shell,
   #modal-root,
