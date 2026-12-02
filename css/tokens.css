@@ -1,0 +1,153 @@
+/* Design Tokens & Theme Variables (Reactive to Settings) */
+:root {
+  /* Dynamic Brand Colors (overridden by JS from Settings) */
+  --brand-primary: #0f4c3a;
+  --brand-primary-hover: #0b3a2c;
+  --brand-primary-rgb: 15, 76, 58;
+  --brand-primary-soft: rgba(var(--brand-primary-rgb), 0.1);
+
+  --brand-accent: #c59b43;
+  --brand-accent-hover: #ad8532;
+  --brand-accent-rgb: 197, 155, 67;
+  --brand-accent-soft: rgba(var(--brand-accent-rgb), 0.14);
+
+  /* Light Theme Surface & Ink */
+  --bg-body: #f5f4ef;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #faf9f6;
+  --bg-surface-hover: #f0eee7;
+  --bg-sidebar: #0e1f1a;
+  --bg-sidebar-end: #091512;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-pill: rgba(255, 255, 255, 0.06);
+  --bg-sidebar-active: rgba(var(--brand-accent-rgb), 0.2);
+  --border-sidebar: rgba(255, 255, 255, 0.08);
+
+  --text-primary: #17201c;
+  --text-secondary: #53605a;
+  --text-muted: #7f8c86;
+  --text-inverse: #ffffff;
+  --text-sidebar: #e9eeeb;
+  --text-sidebar-strong: #ffffff;
+  --text-sidebar-muted: #9eb2aa;
+
+  --border-color: #e4e1d8;
+  --border-strong: #cfc9ba;
+
+  /* Semantic Status Colors */
+  --status-success: #15803d;
+  --status-success-bg: rgba(21, 128, 61, 0.12);
+  --status-warning: #b45309;
+  --status-warning-bg: rgba(180, 83, 9, 0.12);
+  --status-danger: #b91c1c;
+  --status-danger-bg: rgba(185, 28, 28, 0.12);
+  --status-info: #0369a1;
+  --status-info-bg: rgba(3, 105, 161, 0.12);
+
+  /* Typography & Radii */
+  --font-sans: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, Arial, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 20, 0.05);
+  --shadow-sm: 0 4px 12px rgba(16, 24, 20, 0.06);
+  --shadow-md: 0 10px 30px rgba(16, 24, 20, 0.08);
+  --shadow-lg: 0 20px 50px rgba(16, 24, 20, 0.14);
+
+  /* Layout */
+  --sidebar-width: 276px;
+  --topbar-height: 74px;
+  --transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme="dark"] {
+  --bg-body: #0c1110;
+  --bg-surface: #141c1a;
+  --bg-surface-2: #192320;
+  --bg-surface-hover: #212e2a;
+  --bg-sidebar: #0a100f;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.07);
+  --bg-sidebar-active: rgba(var(--brand-accent-rgb), 0.22);
+
+  --text-primary: #f1f5f3;
+  --text-secondary: #b1beb8;
+  --text-muted: #7c8c85;
+  --text-inverse: #ffffff;
+  --text-sidebar: #f1f5f3;
+  --text-sidebar-muted: #8ea199;
+
+  --border-color: #24322e;
+  --border-strong: #32443f;
+
+  --status-success: #4ade80;
+  --status-success-bg: rgba(74, 222, 128, 0.14);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(251, 191, 36, 0.14);
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(248, 113, 113, 0.14);
+  --status-info: #38bdf8;
+  --status-info-bg: rgba(56, 189, 248, 0.14);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-body);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  direction: rtl;
+}
+
+a {
+  color: var(--brand-primary);
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

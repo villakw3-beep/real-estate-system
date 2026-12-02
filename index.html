@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>نظام إدارة المكتب العقاري | المنصة العقارية الاحترافية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/print-a4.css" />
+</head>
+<body>
+  <!-- Main Application Shell -->
+  <div id="app-shell" class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Right Sidebar (RTL Main Navigation) -->
+    <aside id="app-sidebar" class="app-sidebar" aria-label="القائمة الرئيسية">
+      <div class="sidebar-brand">
+        <div id="sidebar-logo-wrap" class="brand-logo-wrap"></div>
+        <div class="brand-text">
+          <div id="sidebar-company-name" class="brand-name">دار النخبة العقارية</div>
+          <div class="brand-subtitle">منصة الإدارة العقارية الذكية</div>
+        </div>
+        <button id="sidebar-close-btn" class="icon-btn mobile-only" type="button" aria-label="إغلاق القائمة">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <div class="active-user-pill" id="sidebar-user-card">
+          <div class="user-avatar" id="sidebar-user-avatar">م</div>
+          <div class="user-meta">
+            <div class="user-name" id="sidebar-user-name">أحمد المنصور</div>
+            <div class="user-role" id="sidebar-user-role">مدير النظام</div>
+          </div>
+        </div>
+        <div class="sidebar-version">الإصدار 1.0 • بنية قابلة للتوسع</div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="app-main">
+      <!-- Top Header -->
+      <header class="app-topbar">
+        <div class="topbar-right">
+          <button id="mobile-menu-btn" class="icon-btn mobile-only" type="button" aria-label="فتح القائمة">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="topbar-title-group">
+            <h1 id="page-title" class="page-title">الرئيسية</h1>
+            <p id="page-subtitle" class="page-subtitle">نظرة شاملة على الأداء العقاري والفرص المتاحة</p>
+          </div>
+        </div>
+
+        <div class="topbar-left">
+          <!-- Global Quick Search -->
+          <div class="topbar-search">
+            <svg class="search-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="global-search-input" type="search" placeholder="بحث سريع (كود، منطقة، عميل، مكتب...)" autocomplete="off" />
+          </div>
+
+          <!-- Theme Toggle -->
+          <button id="theme-toggle-btn" class="icon-btn" type="button" title="تبديل الوضع الليلي / النهاري" aria-label="تبديل الوضع">
+            <span id="theme-toggle-icon"></span>
+          </button>
+
+          <!-- Notifications Bell -->
+          <div class="notif-wrapper">
+            <button id="notif-bell-btn" class="icon-btn notif-btn" type="button" title="الإشعارات" aria-label="الإشعارات">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span id="notif-badge" class="notif-badge hidden">0</span>
+            </button>
+            <div id="notif-dropdown" class="notif-dropdown hidden"></div>
+          </div>
+
+          <!-- Quick Add Property -->
+          <button id="quick-add-prop-btn" class="btn btn-primary btn-sm hide-xs" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>إضافة عقار</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Page Viewport -->
+      <main id="page-content" class="page-content"></main>
+    </div>
+  </div>
+
+  <!-- Standalone Partner Share Portal Shell (Hidden unless #/share/<token>) -->
+  <div id="partner-portal-shell" class="partner-portal-shell hidden"></div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- Lightbox Gallery Root -->
+  <div id="lightbox-root" class="lightbox-root hidden"></div>
+
+  <!-- Toast Root -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <!-- Printable A4 (210mm x 297mm) PDF Container -->
+  <div id="print-a4-root" class="print-a4-root" aria-hidden="true"></div>
+
+  <!-- Core Scripts (Loaded in dependency order; works on both file:// and http://) -->
+  <script defer src="js/core/event-bus.js"></script>
+  <script defer src="js/core/schema.js"></script>
+  <script defer src="js/core/storage.js"></script>
+  <script defer src="js/core/adapters.js"></script>
+  <script defer src="js/core/numbering.js"></script>
+  <script defer src="js/core/matching.js"></script>
+  <script defer src="js/core/notifications.js"></script>
+  <script defer src="js/data/seed.js"></script>
+  <script defer src="js/ui/components.js"></script>
+  <script defer src="js/ui/pdf-brochure.js"></script>
+  <script defer src="js/pages/dashboard.js"></script>
+  <script defer src="js/pages/properties.js"></script>
+  <script defer src="js/pages/property-form.js"></script>
+  <script defer src="js/pages/requests.js"></script>
+  <script defer src="js/pages/request-form.js"></script>
+  <script defer src="js/pages/matching.js"></script>
+  <script defer src="js/pages/partners.js"></script>
+  <script defer src="js/pages/partner-portal.js"></script>
+  <script defer src="js/pages/reports.js"></script>
+  <script defer src="js/pages/notifications.js"></script>
+  <script defer src="js/pages/users.js"></script>
+  <script defer src="js/pages/settings.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
