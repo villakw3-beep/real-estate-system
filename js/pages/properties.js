@@ -88,7 +88,7 @@
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
           if (q) {
-            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.street} ${p.locationText} ${p.civilNumber} ${p.description}`.toLowerCase();
+            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.plotNumber || ''} ${p.avenue || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.sourceOfficeName || ''} ${p.sourceOfficePhone || ''} ${p.description}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -166,9 +166,11 @@
                     <div class="property-card-body">
                       <div class="property-price">${formatPrice(p.price)}</div>
                       <h3 class="property-title">${esc(p.typeLabel)} — ${esc(p.area)}</h3>
-                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate)} • قطعة ${esc(p.block || '-')} • ${esc(p.street || '-')}</span></div>
+                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate)} • قطعة ${esc(p.block || '-')}${p.plotNumber ? ` • قسيمة ${esc(p.plotNumber)}` : ''} • ${esc(p.street || '-')}</span></div>
                       <div class="property-specs">
                         <span>📐 المساحة: <strong>${Number(p.size || 0).toLocaleString()} م²</strong></span>
+                        ${p.sitePosition ? `<span>📍 ${esc(p.sitePosition)}</span>` : ''}
+                        ${p.sourceOfficeName ? `<span>🏢 ${esc(p.sourceOfficeName)}</span>` : ''}
                         ${p.civilNumber ? `<span>🆔 مدني: <strong>${esc(p.civilNumber)}</strong></span>` : ''}
                       </div>
                     </div>

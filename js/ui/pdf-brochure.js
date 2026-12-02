@@ -79,7 +79,9 @@
             <div class="a4-spec-cell"><div class="a4-spec-label">المنطقة</div><div class="a4-spec-value">${esc(prop.area || '—')}</div></div>
             <div class="a4-spec-cell"><div class="a4-spec-label">المساحة</div><div class="a4-spec-value">${Number(prop.size || 0).toLocaleString()} م²</div></div>
             <div class="a4-spec-cell"><div class="a4-spec-label">القطعة</div><div class="a4-spec-value">${esc(prop.block || '—')}</div></div>
+            <div class="a4-spec-cell"><div class="a4-spec-label">رقم القسيمة</div><div class="a4-spec-value">${esc(prop.plotNumber || '—')}</div></div>
             <div class="a4-spec-cell"><div class="a4-spec-label">الشارع</div><div class="a4-spec-value">${esc(prop.street || '—')}</div></div>
+            <div class="a4-spec-cell"><div class="a4-spec-label">الموقع</div><div class="a4-spec-value">${esc(prop.sitePosition || '—')}</div></div>
             <div class="a4-spec-cell"><div class="a4-spec-label">الرقم المدني</div><div class="a4-spec-value">${esc(prop.civilNumber || '—')}</div></div>
             <div class="a4-spec-cell"><div class="a4-spec-label">تاريخ العرض</div><div class="a4-spec-value">${formatDate(prop.createdAt)}</div></div>
           </div>

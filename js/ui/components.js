@@ -241,13 +241,19 @@
             <div><span style="color:var(--text-muted);">المحافظة:</span> <strong>${esc(prop.governorate || '—')}</strong></div>
             <div><span style="color:var(--text-muted);">المنطقة:</span> <strong>${esc(prop.area || '—')}</strong></div>
             <div><span style="color:var(--text-muted);">القطعة:</span> <strong>${esc(prop.block || '—')}</strong></div>
+            ${prop.avenue ? `<div><span style="color:var(--text-muted);">الجادة:</span> <strong>${esc(prop.avenue)}</strong></div>` : ''}
             <div><span style="color:var(--text-muted);">الشارع:</span> <strong>${esc(prop.street || '—')}</strong></div>
+            <div><span style="color:var(--text-muted);">رقم القسيمة / المنزل:</span> <strong>${esc(prop.plotNumber || '—')}</strong></div>
             <div><span style="color:var(--text-muted);">المساحة:</span> <strong>${Number(prop.size || 0).toLocaleString()} م²</strong></div>
+            ${prop.sitePosition ? `<div><span style="color:var(--text-muted);">الموقع:</span> <strong>${esc(prop.sitePosition)}</strong></div>` : ''}
+            ${(prop.frontageLength || prop.depth || prop.setback) ? `<div><span style="color:var(--text-muted);">أبعاد الأرض:</span> <strong>${[prop.frontageLength ? `واجهة ${esc(prop.frontageLength)}م` : '', prop.depth ? `عمق ${esc(prop.depth)}م` : '', prop.setback ? `ارتداد ${esc(prop.setback)}م` : ''].filter(Boolean).join(' • ')}</strong></div>` : ''}
+            ${(prop.orientations && prop.orientations.length) ? `<div><span style="color:var(--text-muted);">واجهة الأرض:</span> <strong>${esc(prop.orientations.join('، '))}</strong></div>` : ''}
             <div><span style="color:var(--text-muted);">تاريخ الإدخال:</span> <strong>${formatDate(prop.createdAt)}</strong></div>
             ${prop.expiryDate ? `<div><span style="color:var(--text-muted);">انتهاء العرض:</span> <strong>${formatDate(prop.expiryDate)}</strong></div>` : ''}
-            ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم المدني:</span> <strong>${esc(prop.civilNumber)}</strong></div>` : ''}
+            ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم الآلي / المدني:</span> <strong>${esc(prop.civilNumber)}</strong></div>` : ''}
           </div>
 
+          ${!readonly && (prop.sourceOfficeName || prop.sourceOfficePhone) ? `<div style="background:var(--bg-surface-2);padding:10px 12px;border-radius:10px;border:1px solid var(--border-color);font-size:13px;"><strong>🏢 المكتب المدرج:</strong> ${esc(prop.sourceOfficeName || '—')}${prop.sourceOfficePhone ? ` — <strong>📞</strong> <span dir="ltr">${esc(prop.sourceOfficePhone)}</span>` : ''}</div>` : ''}
           ${prop.locationText ? `<div><strong>وصف الموقع:</strong> <span style="color:var(--text-secondary);">${esc(prop.locationText)}</span></div>` : ''}
           ${prop.description ? `<div><strong>التفاصيل:</strong><p style="margin:4px 0 0;color:var(--text-secondary);white-space:pre-line;">${esc(prop.description)}</p></div>` : ''}
           ${prop.notes && !readonly ? `<div style="background:var(--brand-accent-soft);padding:10px 12px;border-radius:10px;font-size:13px;"><strong>ملاحظات داخلية:</strong> ${esc(prop.notes)}</div>` : ''}
