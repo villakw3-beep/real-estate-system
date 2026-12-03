@@ -71,6 +71,7 @@
   let currentParams = {};
   let pendingRoute = 'dashboard';
   let leaveGuard = null;
+  let suppressHashChange = false;
 
   function renderSidebar() {
     const nav = document.getElementById('sidebar-nav');
@@ -248,8 +249,10 @@
 
       if (global.location.hash.startsWith('#/share/')) {
         global.history.replaceState(null, '', `#/${currentRoute}`);
-      } else {
+      } else if (global.location.hash !== `#/${currentRoute}`) {
+        suppressHashChange = true;
         global.location.hash = `#/${currentRoute}`;
+        setTimeout(() => { suppressHashChange = false; }, 25);
       }
       global.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -259,7 +262,11 @@
       document.getElementById('app-shell').classList.add('hidden');
       const portal = document.getElementById('partner-portal-shell');
       portal.classList.remove('hidden');
-      global.location.hash = `#/share/${encodeURIComponent(token)}`;
+      if (global.location.hash !== `#/share/${encodeURIComponent(token)}`) {
+        suppressHashChange = true;
+        global.location.hash = `#/share/${encodeURIComponent(token)}`;
+        setTimeout(() => { suppressHashChange = false; }, 25);
+      }
       RE.pages.partnerPortal.render(portal, token);
     },
 
@@ -274,6 +281,7 @@
   };
 
   function handleHashChange() {
+    if (suppressHashChange) return true;
     const hash = global.location.hash || '';
     if (hash.startsWith('#/share/')) {
       const token = hash.replace('#/share/', '');

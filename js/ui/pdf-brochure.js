@@ -83,18 +83,70 @@
     return cells;
   }
 
+  function deriveDefaultPurpose(prop) {
+    if (!prop) return 'للبيع';
+    if (prop.status === 'rented') return 'للإيجار';
+    const notesStr = `${prop.notes || ''} ${prop.siteNotes || ''}`;
+    if (notesStr.includes('للإيجار') || notesStr.includes('للايجار')) return 'للإيجار';
+    return 'للبيع';
+  }
+
+  function sanitizeFileName(rawName) {
+    return String(rawName || 'عرض عقاري')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'عرض عقاري';
+  }
+
+  function buildDefaultFileName(prop, purposeLabel) {
+    const purpose = purposeLabel || deriveDefaultPurpose(prop);
+    const parts = [
+      purpose,
+      prop?.typeLabel || '',
+      prop?.area || prop?.governorate || '',
+      prop?.code && prop.code !== 'معاينة' ? prop.code : ''
+    ].filter(Boolean);
+    return sanitizeFileName(parts.join(' '));
+  }
+
+  function buildGalleryHtml(photos, esc) {
+    if (!photos.length) return '';
+    if (photos.length === 1) {
+      return `
+        <div class="a4-gallery a4-gallery-1">
+          <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
+        </div>
+      `;
+    }
+    if (photos.length === 2) {
+      return `
+        <div class="a4-gallery a4-gallery-2">
+          <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
+          <div class="a4-main-photo"><img src="${photos[1].url}" alt="${esc(photos[1].id)}" /></div>
+        </div>
+      `;
+    }
+    return `
+      <div class="a4-gallery a4-gallery-3">
+        <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
+        <div class="a4-sub-photos">
+          <div class="a4-sub-photo"><img src="${photos[1].url}" alt="${esc(photos[1].id)}" /></div>
+          <div class="a4-sub-photo"><img src="${photos[2].url}" alt="${esc(photos[2].id)}" /></div>
+        </div>
+      </div>
+    `;
+  }
+
   function buildA4Html(prop, vis) {
     const { esc, formatDate, getStatusMeta, getPropertyPhotosOrdered } = RE.ui;
     const settings = RE.storage.getState().settings;
     const status = getStatusMeta(prop.status);
     const allPhotos = getPropertyPhotosOrdered(prop);
-    const filteredPhotos = Array.isArray(vis.selectedPhotoIds)
-      ? allPhotos.filter((p) => vis.selectedPhotoIds.includes(p.id))
-      : allPhotos;
-
-    const mainPhoto = filteredPhotos[0]?.url || '';
-    const sub1 = filteredPhotos[1]?.url || mainPhoto;
-    const sub2 = filteredPhotos[2]?.url || '';
+    const filteredPhotos = vis.showPhotos
+      ? (Array.isArray(vis.selectedPhotoIds)
+          ? allPhotos.filter((p) => vis.selectedPhotoIds.includes(p.id))
+          : allPhotos)
+      : [];
 
     const logoHtml = settings.logoDataUrl
       ? `<img src="${settings.logoDataUrl}" alt="${esc(settings.companyName)}" />`
@@ -103,16 +155,16 @@
     const gmaps = RE.adapters.buildGoogleMapsUrl(prop);
     const kfinder = RE.adapters.buildKuwaitFinderUrl(prop);
     const specCells = vis.showSpecs ? getSpecsSummaryCells(prop) : [];
-    const displaySize = Number(prop.size || prop.specs?.unitArea || 0);
+    const purpose = vis.purpose || deriveDefaultPurpose(prop);
 
-    // Responsive marketing phone ONLY when direct staff phone or company phone, never exposing internal external source names
+    // Never expose external/partner source names or internal source notes
     const marketerContact = prop.source?.type === 'direct' && prop.source?.marketerPhone
       ? `${prop.source.marketerName ? prop.source.marketerName + ': ' : ''}${prop.source.marketerPhone}`
       : (settings.phone || '');
 
     return `
       <div class="a4-sheet">
-        <div>
+        <div class="a4-body-stack">
           <!-- Top Brand Header (شركة فيلا العقارية) -->
           <div class="a4-header">
             <div class="a4-brand">
@@ -129,8 +181,9 @@
           </div>
 
           <!-- Hero Title & Price -->
-          <div class="a4-hero-banner" style="margin-top:10px;">
+          <div class="a4-hero-banner">
             <div>
+              <span class="a4-purpose-pill">${esc(purpose)}</span>
               <h2 class="a4-prop-title">${esc(prop.typeLabel)} — ${esc(prop.area || 'الكويت')}${prop.governorate ? ` (${esc(prop.governorate)})` : ''}</h2>
               <div class="a4-prop-loc">
                 ${vis.showAddress
@@ -146,40 +199,17 @@
             </div>
           </div>
 
-          <!-- Photo Gallery (Show/Hide Controlled) -->
-          ${vis.showPhotos ? `
-            <div class="a4-gallery" style="margin-top:10px;">
-              <div class="a4-main-photo">
-                ${mainPhoto
-                  ? `<img src="${mainPhoto}" alt="${esc(prop.code)}" />`
-                  : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#6b7280;font-weight:700;">لا توجد صور مختارة للعرض</div>`}
-              </div>
-              <div class="a4-sub-photos">
-                <div class="a4-sub-photo">
-                  ${sub1
-                    ? `<img src="${sub1}" alt="" />`
-                    : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#9ca3af;font-size:11px;">صورة إضافية</div>`}
-                </div>
-                <div class="a4-sub-photo">
-                  ${sub2
-                    ? `<img src="${sub2}" alt="" />`
-                    : `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#faf8f2;color:#4b5563;padding:8px;text-align:center;">
-                         <div style="font-size:11px;font-weight:800;color:var(--brand-primary);">المساحة</div>
-                         <div style="font-size:18px;font-weight:800;margin-top:2px;">${displaySize ? `${displaySize.toLocaleString()} م²` : '—'}</div>
-                       </div>`}
-                </div>
-              </div>
-            </div>
-          ` : ''}
+          <!-- Adaptive Photo Gallery -->
+          ${buildGalleryHtml(filteredPhotos, esc)}
 
           <!-- Dynamic Specifications Grid -->
           ${vis.showSpecs ? `
-            <div class="a4-specs-grid" style="margin-top:10px;">
+            <div class="a4-specs-grid">
               <div class="a4-spec-cell"><div class="a4-spec-label">نوع العقار</div><div class="a4-spec-value">${esc(prop.typeLabel)}</div></div>
               <div class="a4-spec-cell"><div class="a4-spec-label">المحافظة</div><div class="a4-spec-value">${esc(prop.governorate || '—')}</div></div>
               <div class="a4-spec-cell"><div class="a4-spec-label">المنطقة</div><div class="a4-spec-value">${esc(prop.area || '—')}</div></div>
               ${vis.showAddress ? `
-                <div class="a4-spec-cell"><div class="a4-spec-label">القطعة / الشارع</div><div class="a4-spec-value">${esc([prop.block ? `ق ${prop.block}` : '', prop.street || '', prop.plotNumber ? `رقم ${prop.plotNumber}` : ''].filter(Boolean).join(' • ') || '—')}</div></div>
+                <div class="a4-spec-cell"><div class="a4-spec-label">القطعة / الشارع / الرقم</div><div class="a4-spec-value">${esc([prop.block ? `ق ${prop.block}` : '', prop.street || '', prop.plotNumber ? `رقم ${prop.plotNumber}` : ''].filter(Boolean).join(' • ') || '—')}</div></div>
               ` : ''}
               ${specCells.slice(0, 12).map((c) => `
                 <div class="a4-spec-cell"><div class="a4-spec-label">${esc(c.label)}</div><div class="a4-spec-value">${esc(c.value)}</div></div>
@@ -188,7 +218,7 @@
           ` : ''}
 
           <!-- Notes & Location Map (Internal Source Notes NEVER shown) -->
-          <div class="a4-two-col" style="margin-top:10px;">
+          <div class="a4-two-col">
             ${vis.showNotes ? `
               <div class="a4-box">
                 <h3 class="a4-box-title">ملاحظات ومواصفات العرض</h3>
@@ -207,7 +237,7 @@
                     </div>
                     ${prop.civilNumber ? `<div style="color:#4b5563;font-size:10.5px;">العنوان المدني: ${esc(prop.civilNumber)}</div>` : ''}
                   </div>
-                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2">
                     <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/>
                   </svg>
                 </div>
@@ -240,16 +270,242 @@
     `;
   }
 
+  function getSelfContainedPrintCss(settings, sheetWidth = '210mm', sheetMinHeight = '297mm') {
+    const primary = settings?.primaryColor || '#0f4c3a';
+    const accent = settings?.accentColor || '#c59b43';
+    return `
+      :root { --brand-primary: ${primary}; --brand-accent: ${accent}; }
+      @page { size: A4 portrait; margin: 0; }
+      * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      html, body {
+        margin: 0; padding: 0; background: #ffffff; color: #17201c;
+        font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+        direction: rtl;
+      }
+      .a4-sheet {
+        width: ${sheetWidth}; min-height: ${sheetMinHeight}; height: auto;
+        background: #ffffff; color: #17201c; margin: 0 auto; padding: 11mm 13mm;
+        display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+        direction: rtl; font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+      }
+      .a4-body-stack { flex: 1; display: flex; flex-direction: column; gap: 9px; }
+      .a4-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 2.5px solid ${primary}; }
+      .a4-brand { display: flex; align-items: center; gap: 12px; }
+      .a4-logo { width: 50px; height: 50px; border-radius: 12px; background: ${primary}; color: #ffffff; display: flex; align-items: center; justify-content: center; overflow: hidden; font-weight: 800; font-size: 20px; flex-shrink: 0; }
+      .a4-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .a4-company-name { font-size: 18px; font-weight: 800; color: ${primary}; margin: 0; }
+      .a4-company-sub { font-size: 11px; color: #5c6862; margin-top: 2px; }
+      .a4-code-box { text-align: left; flex-shrink: 0; }
+      .a4-code-label { font-size: 10px; color: #6b7280; font-weight: 700; margin-bottom: 2px; }
+      .a4-code-val { font-family: ui-monospace, Consolas, monospace; font-size: 16px; font-weight: 800; color: #ffffff; background: ${primary}; padding: 4px 12px; border-radius: 8px; border-right: 4px solid ${accent}; direction: ltr; display: inline-block; }
+      .a4-hero-banner { background: linear-gradient(135deg, #f8f6f0 0%, #f1ede2 100%); border: 1px solid #e2dccb; border-radius: 11px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .a4-purpose-pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: ${primary}; color: #ffffff; margin-bottom: 4px; }
+      .a4-prop-title { margin: 0; font-size: 15.5px; font-weight: 800; color: #141d19; line-height: 1.35; }
+      .a4-prop-loc { font-size: 11.5px; color: #4b5751; margin-top: 2px; }
+      .a4-price-box { text-align: left; flex-shrink: 0; }
+      .a4-price-val { font-size: 18px; font-weight: 800; color: ${primary}; }
+      .a4-status-pill { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: ${accent}; color: #151208; margin-top: 3px; }
+      .a4-gallery { display: grid; gap: 8px; break-inside: avoid; }
+      .a4-gallery-1 { grid-template-columns: 1fr; height: 62mm; }
+      .a4-gallery-2 { grid-template-columns: 1fr 1fr; height: 56mm; }
+      .a4-gallery-3 { grid-template-columns: 1.85fr 1fr; height: 64mm; }
+      .a4-main-photo, .a4-sub-photo { border-radius: 10px; overflow: hidden; border: 1px solid #e2ded3; background: #f3f2ed; height: 100%; min-height: 0; }
+      .a4-main-photo img, .a4-sub-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .a4-sub-photos { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; height: 100%; min-height: 0; }
+      .a4-specs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .a4-spec-cell { background: #faf9f5; border: 1px solid #e5e1d6; border-radius: 8px; padding: 6px 9px; min-width: 0; break-inside: avoid; }
+      .a4-spec-label { font-size: 9.5px; color: #6b7280; font-weight: 700; }
+      .a4-spec-value { font-size: 11.5px; font-weight: 800; color: #111827; margin-top: 1px; word-break: break-word; }
+      .a4-two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 9px; align-items: stretch; break-inside: avoid; }
+      .a4-box { border: 1px solid #e5e1d6; border-radius: 10px; padding: 9px 11px; background: #ffffff; min-width: 0; }
+      .a4-box-title { font-size: 11.5px; font-weight: 800; color: ${primary}; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid #eeeae0; }
+      .a4-desc-text { font-size: 11px; line-height: 1.6; color: #2d3732; margin: 0; white-space: pre-line; word-break: break-word; }
+      .a4-map-card { display: flex; flex-direction: column; gap: 5px; font-size: 10.5px; }
+      .a4-map-visual { min-height: 20mm; border-radius: 8px; border: 1px solid #d6d3c7; background: linear-gradient(135deg, #eef4f1 0%, #f7f3e8 100%); display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; }
+      .a4-footer { margin-top: auto; border-top: 2px solid ${accent}; padding-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10.5px; color: #374151; break-inside: avoid; }
+      .a4-contact-row { display: flex; flex-wrap: wrap; gap: 12px; font-weight: 700; }
+      a { color: ${primary}; text-decoration: none; }
+    `;
+  }
+
+  async function waitForImagesAndFonts(docRef) {
+    const imgs = Array.from(docRef.querySelectorAll('img'));
+    await Promise.all(imgs.map((img) => {
+      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+      return new Promise((res) => {
+        img.onload = () => res();
+        img.onerror = () => res();
+        setTimeout(res, 2500);
+      });
+    }));
+    try {
+      if (docRef.fonts && docRef.fonts.ready) {
+        await Promise.race([docRef.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+      }
+    } catch (_) {}
+  }
+
+  async function rasterizeSvgImages(rootEl) {
+    const imgs = Array.from(rootEl.querySelectorAll('img'));
+    await Promise.all(imgs.map((img) => {
+      const src = img.getAttribute('src') || '';
+      if (!src.startsWith('data:image/svg+xml')) return Promise.resolve();
+      return new Promise((resolve) => {
+        const loader = new Image();
+        loader.crossOrigin = 'anonymous';
+        loader.onload = () => {
+          try {
+            const w = loader.naturalWidth || 900;
+            const h = loader.naturalHeight || 600;
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(loader, 0, 0, w, h);
+            img.setAttribute('src', canvas.toDataURL('image/png'));
+          } catch (_) {}
+          resolve();
+        };
+        loader.onerror = () => resolve();
+        loader.src = src;
+      });
+    }));
+  }
+
+  async function printViaIsolatedFrame(sheetHtml, fileName, settings) {
+    const { esc } = RE.ui;
+    const prevTitle = document.title;
+    const cleanName = sanitizeFileName(fileName);
+    const frame = document.createElement('iframe');
+    frame.style.position = 'fixed';
+    frame.style.right = '-9999px';
+    frame.style.bottom = '0';
+    frame.style.width = '210mm';
+    frame.style.height = '297mm';
+    frame.style.border = '0';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+
+    const fDoc = frame.contentDocument || frame.contentWindow.document;
+    fDoc.open();
+    fDoc.write(`<!DOCTYPE html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="UTF-8" />
+        <title>${esc(cleanName)}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet" />
+        <style>${getSelfContainedPrintCss(settings)}</style>
+      </head>
+      <body>${sheetHtml}</body>
+      </html>`);
+    fDoc.close();
+
+    await waitForImagesAndFonts(fDoc);
+
+    document.title = cleanName;
+    const cleanup = () => {
+      document.title = prevTitle;
+      setTimeout(() => frame.remove(), 500);
+    };
+
+    try {
+      frame.contentWindow.addEventListener('afterprint', cleanup, { once: true });
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      setTimeout(cleanup, 3000);
+    } catch (_) {
+      document.title = cleanName;
+      global.print();
+      document.title = prevTitle;
+      frame.remove();
+    }
+  }
+
+  async function downloadDirectPdf(sheetHtml, fileName, settings, btnEl) {
+    const cleanName = sanitizeFileName(fileName);
+    const { toast } = RE.ui;
+
+    if (!global.html2canvas || !global.jspdf || !global.jspdf.jsPDF) {
+      toast('تعذر تحميل محرك تنزيل PDF المباشر حالياً — يمكنك اختيار "حفظ بتنسيق PDF" من نافذة الطباعة', 'warning');
+      return printViaIsolatedFrame(sheetHtml, cleanName, settings);
+    }
+
+    const origText = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'جاري تجهيز ملف PDF...';
+    }
+
+    const sandboxWrap = document.createElement('div');
+    sandboxWrap.style.position = 'fixed';
+    sandboxWrap.style.left = '-10000px';
+    sandboxWrap.style.top = '0';
+    sandboxWrap.style.width = '794px';
+    sandboxWrap.style.background = '#ffffff';
+    sandboxWrap.style.zIndex = '-1';
+    sandboxWrap.innerHTML = `<style>${getSelfContainedPrintCss(settings, '794px', '1123px')}</style>${sheetHtml}`;
+    document.body.appendChild(sandboxWrap);
+
+    try {
+      const sheetEl = sandboxWrap.querySelector('.a4-sheet');
+      await rasterizeSvgImages(sheetEl);
+      await waitForImagesAndFonts(document);
+
+      const canvas = await global.html2canvas(sheetEl, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        width: 794,
+        windowWidth: 794
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.96);
+      const { jsPDF } = global.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+
+      const pageW = 210;
+      const pageH = 297;
+      const rawH = (canvas.height * pageW) / canvas.width;
+
+      if (rawH <= pageH) {
+        doc.addImage(imgData, 'JPEG', 0, 0, pageW, rawH);
+      } else {
+        const fittedW = (pageW * pageH) / rawH;
+        const offsetX = (pageW - fittedW) / 2;
+        doc.addImage(imgData, 'JPEG', offsetX, 0, fittedW, pageH);
+      }
+
+      doc.save(`${cleanName}.pdf`);
+      toast(`تم تنزيل الملف: ${cleanName}.pdf`, 'success');
+    } catch (err) {
+      console.error('[PDF Download] Error:', err);
+      toast('تعذر إنشاء الملف مباشرة — يتم فتح نافذة الطباعة المرتبة كبديل', 'warning');
+      await printViaIsolatedFrame(sheetHtml, cleanName, settings);
+    } finally {
+      sandboxWrap.remove();
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = origText;
+      }
+    }
+  }
+
   RE.pdf = {
     getSpecsSummaryCells,
+    deriveDefaultPurpose,
+    buildDefaultFileName,
     openPreviewModal(propOrId, initialVisibility = null) {
+      const state = RE.storage.getState();
+      const settings = state.settings || {};
       const prop = typeof propOrId === 'string'
-        ? RE.storage.getState().properties.find((p) => p.id === propOrId)
+        ? (state.properties || []).find((p) => p.id === propOrId)
         : propOrId;
       if (!prop) return RE.ui.toast('العقار غير موجود', 'danger');
 
       const allPhotos = RE.ui.getPropertyPhotosOrdered(prop);
       const vis = {
+        purpose: initialVisibility?.purpose || deriveDefaultPurpose(prop),
         showPhotos: initialVisibility?.showPhotos !== undefined ? Boolean(initialVisibility.showPhotos) : true,
         selectedPhotoIds: Array.isArray(initialVisibility?.selectedPhotoIds) ? [...initialVisibility.selectedPhotoIds] : allPhotos.map((p) => p.id),
         showPrice: initialVisibility?.showPrice !== undefined ? Boolean(initialVisibility.showPrice) : true,
@@ -259,12 +515,30 @@
         showNotes: initialVisibility?.showNotes !== undefined ? Boolean(initialVisibility.showNotes) : true
       };
 
+      let customFileEdited = false;
+      let currentFileName = buildDefaultFileName(prop, vis.purpose);
+
       const modal = RE.ui.openModal({
         title: `معاينة وتصدير PDF (A4) — <span class="code-chip">${RE.ui.esc(prop.code || 'مسودة')}</span>`,
         bodyHtml: `
           <div class="pdf-controls-bar" id="pdf-vis-controls">
-            <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;color:var(--brand-primary);">التحكم في الخانات الظاهرة داخل ملف PDF (دون حذفها من العقار الأصل):</div>
-            <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <!-- Purpose & Smart Auto Filename Row -->
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--border-color);">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12.5px;font-weight:800;">صفة العرض:</span>
+                <button type="button" class="btn btn-sm ${vis.purpose === 'للبيع' ? 'btn-primary' : 'btn-outline'}" data-pv-purpose="للبيع">للبيع</button>
+                <button type="button" class="btn btn-sm ${vis.purpose === 'للإيجار' ? 'btn-primary' : 'btn-outline'}" data-pv-purpose="للإيجار">للإيجار</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:260px;max-width:460px;">
+                <label for="pv-filename" style="font-size:12px;font-weight:800;white-space:nowrap;">اسم الملف:</label>
+                <input id="pv-filename" class="input" style="height:36px;font-size:12.5px;" value="${RE.ui.esc(currentFileName)}" />
+                <span style="font-size:12px;color:var(--text-muted);font-weight:700;" dir="ltr">.pdf</span>
+              </div>
+            </div>
+
+            <!-- Visibility Checkboxes -->
+            <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--brand-primary);">التحكم في الخانات الظاهرة (دون حذفها من العقار الأصل):</div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-photos" ${vis.showPhotos ? 'checked' : ''} /> <span>الصور</span></label>
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-price" ${vis.showPrice ? 'checked' : ''} /> <span>السعر وطريقة العرض</span></label>
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-address" ${vis.showAddress ? 'checked' : ''} /> <span>العنوان التفصيلي والخريطة</span></label>
@@ -272,6 +546,7 @@
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-specs" ${vis.showSpecs ? 'checked' : ''} /> <span>المواصفات وخصائص الموقع</span></label>
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-notes" ${vis.showNotes ? 'checked' : ''} /> <span>الملاحظات الإضافية</span></label>
             </div>
+
             ${allPhotos.length > 1 ? `
               <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-color);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 <span style="font-size:12px;font-weight:700;">اختيار صور محددة:</span>
@@ -287,22 +562,44 @@
           <div class="a4-preview-wrapper" id="a4-live-sheet-container"></div>
         `,
         footerHtml: `
-          <span style="margin-left:auto;font-size:12.5px;color:var(--text-secondary);">اختر "حفظ بتنسيق PDF" بمقاس A4 من نافذة الطباعة</span>
-          <button type="button" class="btn btn-primary" id="a4-print-trigger">${RE.ui.icon('printer')} تصدير / طباعة PDF (A4)</button>
-          <button type="button" class="btn btn-outline" id="a4-close-btn">إغلاق</button>
+          <span style="margin-left:auto;font-size:12px;color:var(--text-secondary);">التسمية التلقائية: <strong>${RE.ui.esc(currentFileName)}.pdf</strong></span>
+          <button type="button" class="btn btn-outline" id="a4-print-btn">${RE.ui.icon('printer')} طباعة</button>
+          <button type="button" class="btn btn-primary" id="a4-download-btn">⬇️ تنزيل PDF</button>
+          <button type="button" class="btn btn-ghost" id="a4-close-btn">إغلاق</button>
         `,
         size: 'modal-lg'
       });
 
       const sheetHost = modal.querySelector('#a4-live-sheet-container');
       const printRoot = document.getElementById('print-a4-root');
+      const filenameInput = modal.querySelector('#pv-filename');
+      let latestSheetHtml = '';
 
       function refreshSheet() {
-        const html = buildA4Html(prop, vis);
-        sheetHost.innerHTML = html;
-        printRoot.innerHTML = html;
+        latestSheetHtml = buildA4Html(prop, vis);
+        sheetHost.innerHTML = latestSheetHtml;
+        printRoot.innerHTML = latestSheetHtml;
       }
       refreshSheet();
+
+      filenameInput.oninput = () => {
+        customFileEdited = true;
+        currentFileName = sanitizeFileName(filenameInput.value);
+      };
+
+      modal.querySelectorAll('[data-pv-purpose]').forEach((btn) => {
+        btn.onclick = () => {
+          vis.purpose = btn.dataset.pvPurpose;
+          modal.querySelectorAll('[data-pv-purpose]').forEach((b) => {
+            b.className = `btn btn-sm ${b === btn ? 'btn-primary' : 'btn-outline'}`;
+          });
+          if (!customFileEdited) {
+            currentFileName = buildDefaultFileName(prop, vis.purpose);
+            filenameInput.value = currentFileName;
+          }
+          refreshSheet();
+        };
+      });
 
       modal.querySelector('#pv-photos').onchange = (e) => { vis.showPhotos = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-price').onchange = (e) => { vis.showPrice = e.target.checked; refreshSheet(); };
@@ -317,7 +614,15 @@
         };
       });
 
-      modal.querySelector('#a4-print-trigger').onclick = () => global.print();
+      modal.querySelector('#a4-print-btn').onclick = () => {
+        printViaIsolatedFrame(latestSheetHtml, currentFileName, settings);
+      };
+
+      const dlBtn = modal.querySelector('#a4-download-btn');
+      dlBtn.onclick = () => {
+        downloadDirectPdf(latestSheetHtml, currentFileName, settings, dlBtn);
+      };
+
       modal.querySelector('#a4-close-btn').onclick = RE.ui.closeModal;
     }
   };

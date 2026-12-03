@@ -63,7 +63,7 @@
   ];
 
   RE.CUSTOM_TYPE_ICONS = [
-    { id: 'land', label: 'أرض', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="3 17 9 7 15 13 21 5 21 19 3 19z"/></svg>' },
+    { id: 'land', label: 'أرض', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="3 17 9 7 15 13 21 5 21 19 3 19"/></svg>' },
     { id: 'house', label: 'بيت', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
     { id: 'building', label: 'عمارة', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 21h16M6 21V5l6-2 6 2v16M9 8h2M13 8h2M9 12h2M13 12h2M9 16h2M13 16h2"/></svg>' },
     { id: 'complex', label: 'مجمع', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 21h20M4 21V9l5-2v14M9 21V4l6 2v15M15 21v-9l5 2v7"/><path d="M11 9h2M11 13h2M6 12h1M6 15h1M17 15h1"/></svg>' },

@@ -1350,11 +1350,14 @@
           });
 
           // Shops bindings
-          revBox.querySelector('#add-shop-row').onclick = () => {
-            revenue.detailed.shops.push({ id: RE.storage.uid('sh'), shopNo: '', rentalStatus: 'rented', actualRent: '', expectedRent: '' });
-            markDirty();
-            paintRev();
-          };
+          const addShopBtn = revBox.querySelector('#add-shop-row');
+          if (addShopBtn) {
+            addShopBtn.onclick = () => {
+              revenue.detailed.shops.push({ id: RE.storage.uid('sh'), shopNo: '', rentalStatus: 'rented', actualRent: '', expectedRent: '' });
+              markDirty();
+              paintRev();
+            };
+          }
           revBox.querySelectorAll('[data-shop-no]').forEach((i) => { i.oninput = () => { revenue.detailed.shops[Number(i.dataset.shopNo)].shopNo = i.value; markDirty(); }; });
           revBox.querySelectorAll('[data-shop-status]').forEach((s) => {
             s.onchange = () => { revenue.detailed.shops[Number(s.dataset.shopStatus)].rentalStatus = s.value; markDirty(); paintRev(); };
@@ -1370,11 +1373,14 @@
           });
 
           // Offices bindings
-          revBox.querySelector('#add-office-row').onclick = () => {
-            revenue.detailed.offices.push({ id: RE.storage.uid('of'), officeNo: '', rentalStatus: 'rented', actualRent: '', expectedRent: '' });
-            markDirty();
-            paintRev();
-          };
+          const addOfficeBtn = revBox.querySelector('#add-office-row');
+          if (addOfficeBtn) {
+            addOfficeBtn.onclick = () => {
+              revenue.detailed.offices.push({ id: RE.storage.uid('of'), officeNo: '', rentalStatus: 'rented', actualRent: '', expectedRent: '' });
+              markDirty();
+              paintRev();
+            };
+          }
           revBox.querySelectorAll('[data-off-no]').forEach((i) => { i.oninput = () => { revenue.detailed.offices[Number(i.dataset.offNo)].officeNo = i.value; markDirty(); }; });
           revBox.querySelectorAll('[data-off-status]').forEach((s) => {
             s.onchange = () => { revenue.detailed.offices[Number(s.dataset.offStatus)].rentalStatus = s.value; markDirty(); paintRev(); };
