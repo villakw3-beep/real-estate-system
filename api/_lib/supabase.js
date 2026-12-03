@@ -47,7 +47,6 @@ async function sbRest(path, options = {}) {
   const { url, publishableKey, secretKey } = getEnv();
   const useService = options.useServiceRole === true;
   const apiKey = useService ? secretKey : publishableKey;
-  const bearer = useService ? secretKey : (options.token || publishableKey);
   if (!url || !apiKey) {
     throw new Error('Supabase server environment variables are not configured');
   }
@@ -55,9 +54,17 @@ async function sbRest(path, options = {}) {
   const query = options.query ? `?${options.query}` : '';
   const headers = {
     apikey: apiKey,
-    Authorization: `Bearer ${bearer}`,
     Accept: 'application/json'
   };
+  if (useService) {
+    if (secretKey.split('.').length === 3) {
+      headers.Authorization = `Bearer ${secretKey}`;
+    }
+  } else if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  } else if (publishableKey.split('.').length === 3) {
+    headers.Authorization = `Bearer ${publishableKey}`;
+  }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -79,13 +86,16 @@ async function sbAuthAdmin(path, options = {}) {
   if (!url || !secretKey) {
     throw new Error('Supabase admin credentials are not configured');
   }
+  const headers = {
+    apikey: secretKey,
+    'Content-Type': 'application/json'
+  };
+  if (secretKey.split('.').length === 3) {
+    headers.Authorization = `Bearer ${secretKey}`;
+  }
   const res = await fetch(`${url}/auth/v1/admin/${path}`, {
     method: options.method || 'GET',
-    headers: {
-      apikey: secretKey,
-      Authorization: `Bearer ${secretKey}`,
-      'Content-Type': 'application/json'
-    },
+    headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined
   });
   const data = await parseJsonSafe(res);
