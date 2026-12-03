@@ -68,7 +68,8 @@
 
       container.querySelector('#login-theme-toggle').onclick = () => {
         s.theme = s.theme === 'dark' ? 'light' : 'dark';
-        RE.storage.commit();
+        RE.cloud?.setLocalPrefs?.({ theme: s.theme });
+        RE.storage.commit({ skipCloud: true });
         RE.bus.emit('settings:updated', s);
       };
 
@@ -84,22 +85,32 @@
       const errBox = container.querySelector('#login-error');
       const idInput = container.querySelector('#login-identifier');
       const remInput = container.querySelector('#login-remember');
+      const submitBtn = form.querySelector('.auth-submit-btn');
 
-      form.onsubmit = (e) => {
+      form.onsubmit = async (e) => {
         e.preventDefault();
         errBox.classList.add('hidden');
         errBox.textContent = '';
 
-        const res = RE.auth.login(idInput.value, pwInput.value, remInput.checked);
-        if (!res.ok) {
-          errBox.textContent = res.error;
-          errBox.classList.remove('hidden');
-          pwInput.focus();
-          return;
-        }
+        const prevHtml = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span>جاري التحقق والمزامنة...</span>';
 
-        toast(`مرحباً بك، ${res.user.name}`, 'success');
-        RE.router.go(redirectRoute || 'dashboard');
+        try {
+          const res = await RE.auth.login(idInput.value, pwInput.value, remInput.checked);
+          if (!res.ok) {
+            errBox.textContent = res.error;
+            errBox.classList.remove('hidden');
+            pwInput.focus();
+            return;
+          }
+
+          toast(`مرحباً بك، ${res.user.name}`, 'success');
+          RE.router.go(redirectRoute || 'dashboard');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = prevHtml;
+        }
       };
     }
   };

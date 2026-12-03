@@ -2295,7 +2295,8 @@
 
       /* ===================== أزرار التحكم الخمسة ===================== */
       function bindBottomActions() {
-        container.querySelector('#btn-save-property').onclick = () => {
+        const saveBtn = container.querySelector('#btn-save-property');
+        saveBtn.onclick = async () => {
           if (formLocked) {
             return toast('اضغط «تعديل البيانات» أولاً لتفعيل التعديل', 'info');
           }
@@ -2318,8 +2319,18 @@
             return toast('يرجى تحديد المحافظة والمنطقة للعقار', 'warning');
           }
 
-          if (civilNumber.trim() && !/^\d{8}$/.test(civilNumber.trim())) {
+          const cleanCivil = civilNumber.trim();
+          if (cleanCivil && !/^\d{8}$/.test(cleanCivil)) {
             return toast('الرقم الآلي يجب أن يتكون من 8 أرقام بالضبط', 'warning');
+          }
+
+          if (cleanCivil) {
+            const dupCivil = (state.properties || []).find(
+              (p) => !p.isDraft && (!editProp || p.id !== editProp.id) && String(p.civilNumber || '').trim() === cleanCivil
+            );
+            if (dupCivil && !global.confirm(`تنبيه: الرقم الآلي (${cleanCivil}) مسجل مسبقاً للعقار [${dupCivil.code}] في ${dupCivil.area}. هل أنت متأكد من المتابعة لمنع التكرار غير المقصود؟`)) {
+              return;
+            }
           }
 
           // Custom type required fields
@@ -2350,51 +2361,78 @@
           delete payload.id;
           payload.isDraft = false;
 
-          if (editProp) {
-            const wasDraft = Boolean(editProp.isDraft);
-            const allocatedCode = wasDraft ? RE.numbering.allocateNextCode(selectedTypeId) : editProp.code;
-            const summary = wasDraft ? 'اعتماد وحفظ المسودة كعقار نهائي' : buildDiffSummary(editProp, payload);
-            const nextLog = Array.isArray(editProp.changeLog) ? [...editProp.changeLog] : [];
-            nextLog.unshift({
-              id: RE.storage.uid('chg'),
-              at: new Date().toISOString(),
-              userId: activeUser?.id || '',
-              userName: activeUser?.name || 'مستخدم',
-              summary
-            });
+          saveBtn.disabled = true;
+          try {
+            if (editProp) {
+              const wasDraft = Boolean(editProp.isDraft);
+              const allocatedCode = wasDraft
+                ? (RE.cloud?.isReady() ? await RE.cloud.allocateServerCode(selectedTypeId) : RE.numbering.allocateNextCode(selectedTypeId))
+                : editProp.code;
+              const summary = wasDraft ? 'اعتماد وحفظ المسودة كعقار نهائي' : buildDiffSummary(editProp, payload);
+              const nextLog = Array.isArray(editProp.changeLog) ? [...editProp.changeLog] : [];
+              nextLog.unshift({
+                id: RE.storage.uid('chg'),
+                at: new Date().toISOString(),
+                userId: activeUser?.id || '',
+                userName: activeUser?.name || 'مستخدم',
+                summary
+              });
 
-            Object.assign(editProp, payload, {
-              code: allocatedCode,
-              updatedAt: new Date().toISOString(),
-              updatedByName: activeUser?.name || 'مستخدم',
-              changeLog: nextLog
-            });
-            isDirty = false;
-            RE.router.clearLeaveGuard();
-            RE.storage.commit();
-            RE.bus.emit(wasDraft ? 'property:created' : 'property:updated', editProp);
-            toast(`تم حفظ العقار [${editProp.code}] بنجاح`, 'success');
-            RE.router.go('properties', { focusId: editProp.id });
-          } else {
-            const code = RE.numbering.allocateNextCode(selectedTypeId);
-            if (RE.numbering.isCodeTaken(code)) {
-              return toast('حدث تعارض في الكود التلقائي، يرجى المحاولة مرة أخرى', 'danger');
+              Object.assign(editProp, payload, {
+                code: allocatedCode,
+                updatedAt: new Date().toISOString(),
+                updatedByName: activeUser?.name || 'مستخدم',
+                changeLog: nextLog
+              });
+              isDirty = false;
+              RE.router.clearLeaveGuard();
+              RE.storage.commit();
+              RE.bus.emit(wasDraft ? 'property:created' : 'property:updated', editProp);
+              if (RE.cloud?.isReady()) {
+                await RE.cloud.flushQueueNow();
+              }
+              const cloudSynced = RE.cloud?.isReady() && RE.cloud.getStatus().mode === 'synced';
+              toast(
+                cloudSynced
+                  ? `تم حفظ العقار [${editProp.code}] ومزامنته على الخادم ✓`
+                  : (RE.cloud?.isReady() ? `تم حفظ العقار [${editProp.code}] محلياً في طابور المزامنة` : `تم حفظ العقار [${editProp.code}] بنجاح`),
+                cloudSynced || !RE.cloud?.isReady() ? 'success' : 'info'
+              );
+              RE.router.go('properties', { focusId: editProp.id });
+            } else {
+              const code = RE.cloud?.isReady()
+                ? await RE.cloud.allocateServerCode(selectedTypeId)
+                : RE.numbering.allocateNextCode(selectedTypeId);
+              if (!RE.cloud?.isReady() && RE.numbering.isCodeTaken(code)) {
+                return toast('حدث تعارض في الكود التلقائي، يرجى المحاولة مرة أخرى', 'danger');
+              }
+              const newProp = {
+                id: RE.storage.uid('prop'),
+                ...payload,
+                code,
+                createdAt: entryDateIso,
+                changeLog: [],
+                shareHistory: []
+              };
+              state.properties.unshift(newProp);
+              isDirty = false;
+              RE.router.clearLeaveGuard();
+              RE.storage.commit();
+              RE.bus.emit('property:created', newProp);
+              if (RE.cloud?.isReady()) {
+                await RE.cloud.flushQueueNow();
+              }
+              const cloudSynced = RE.cloud?.isReady() && RE.cloud.getStatus().mode === 'synced';
+              toast(
+                cloudSynced
+                  ? `تم حفظ العقار [${newProp.code}] ومزامنته على الخادم ✓`
+                  : (RE.cloud?.isReady() ? `تم حفظ العقار [${newProp.code}] محلياً في طابور المزامنة` : `تم حفظ العقار برقم [${newProp.code}] بنجاح`),
+                cloudSynced || !RE.cloud?.isReady() ? 'success' : 'info'
+              );
+              RE.router.go('properties', { focusId: newProp.id });
             }
-            const newProp = {
-              id: RE.storage.uid('prop'),
-              ...payload,
-              code,
-              createdAt: entryDateIso,
-              changeLog: [],
-              shareHistory: []
-            };
-            state.properties.unshift(newProp);
-            isDirty = false;
-            RE.router.clearLeaveGuard();
-            RE.storage.commit();
-            RE.bus.emit('property:created', newProp);
-            toast(`تم حفظ العقار برقم [${newProp.code}] بنجاح`, 'success');
-            RE.router.go('properties', { focusId: newProp.id });
+          } finally {
+            saveBtn.disabled = false;
           }
         };
 

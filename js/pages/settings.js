@@ -547,21 +547,21 @@
 
           const logoutNowBtn = body.querySelector('#sec-logout-now');
           if (logoutNowBtn) {
-            logoutNowBtn.onclick = () => {
-              RE.auth.logout();
+            logoutNowBtn.onclick = async () => {
+              await RE.auth.logout();
               RE.router.showLogin('dashboard');
               toast('تم تسجيل الخروج بنجاح', 'info');
             };
           }
 
-          body.querySelector('#change-my-pw-form').onsubmit = (e) => {
+          body.querySelector('#change-my-pw-form').onsubmit = async (e) => {
             e.preventDefault();
             if (!activeUser) return toast('لا يوجد مستخدم نشط', 'danger');
             const oldPw = body.querySelector('#cp-old').value;
             const newPw = body.querySelector('#cp-new').value;
             const confirmPw = body.querySelector('#cp-confirm').value;
 
-            if (!RE.auth.verifyPassword(activeUser, oldPw)) {
+            if (!RE.auth.isCloudMode() && !RE.auth.verifyPassword(activeUser, oldPw)) {
               return toast('كلمة المرور الحالية غير صحيحة', 'danger');
             }
             if (newPw.length < 6) {
@@ -571,7 +571,10 @@
               return toast('تأكيد كلمة المرور غير مطابق', 'warning');
             }
 
-            RE.auth.changePassword(activeUser.id, newPw);
+            const res = await RE.auth.changePassword(activeUser.id, newPw, oldPw);
+            if (res && res.ok === false) {
+              return toast(res.error || 'تعذر تحديث كلمة المرور', 'danger');
+            }
             body.querySelector('#change-my-pw-form').reset();
             toast('تم تحديث كلمة المرور بنجاح', 'success');
           };

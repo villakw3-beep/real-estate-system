@@ -43,12 +43,11 @@
       const isoDaysAgo = (d) => new Date(now - d * day).toISOString();
       const isoDaysAhead = (d) => new Date(now + d * day).toISOString().slice(0, 10);
 
-      // Users
+      // Default staff directory (credentials managed exclusively via Supabase Auth on cloud)
       state.users = [
         {
           id: 'usr_admin',
           username: 'admin',
-          passwordHash: RE.auth.hashPassword('Admin@2026'),
           name: 'أحمد المنصور',
           email: 'ahmad@nukhba-realestate.kw',
           phone: '99887766',
@@ -61,7 +60,6 @@
         {
           id: 'usr_sales',
           username: 'sara',
-          passwordHash: RE.auth.hashPassword('Sara@2026'),
           name: 'سارة العتيبي',
           email: 'sara@nukhba-realestate.kw',
           phone: '97766554',
@@ -74,7 +72,6 @@
         {
           id: 'usr_broker',
           username: 'khaled',
-          passwordHash: RE.auth.hashPassword('Khaled@2026'),
           name: 'خالد الدوسري',
           email: 'khaled@nukhba-realestate.kw',
           phone: '66554433',

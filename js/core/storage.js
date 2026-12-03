@@ -55,7 +55,6 @@
       notifications: [],
       users: [],
       activeUserId: null,
-      // Extensible future tables (ready without rebuilding DB)
       extensionsData: {
         contracts: [],
         brokers: [],
@@ -97,7 +96,7 @@
           identityUpdated = true;
         }
         if (identityUpdated) saveState();
-        // Non-destructive v1 -> v2 schema migration
+
         if (!parsed.schemaVersion || Number(parsed.schemaVersion) < RE.SCHEMA_VERSION) {
           const customTypes = (state.propertyTypes || []).filter((t) => t && String(t.id || '').startsWith('custom_'));
           state.propertyTypes = [
@@ -139,6 +138,12 @@
           }
         }
       }
+
+      // Apply device-local UI preferences
+      const prefs = RE.cloud?.getLocalPrefs?.();
+      if (prefs && prefs.theme && state.settings) {
+        state.settings.theme = prefs.theme;
+      }
     } catch (err) {
       console.error('[Storage] Failed to load state:', err);
     }
@@ -154,11 +159,13 @@
   }
 
   async function saveMediaItem(item) {
-    // item: { id, dataUrl, blob, name, mime, size, createdAt }
     const record = {
       id: item.id || uid('med'),
       dataUrl: item.dataUrl || '',
       blob: item.blob || null,
+      remoteUrl: item.remoteUrl || '',
+      storagePath: item.storagePath || '',
+      propertyId: item.propertyId || '',
       name: item.name || 'file',
       mime: item.mime || 'image/jpeg',
       size: item.size || 0,
@@ -181,6 +188,17 @@
           resolve();
         }
       });
+    }
+    if (RE.cloud && !item.skipCloudUpload) {
+      RE.cloud.uploadMediaToCloud(record, record.propertyId).then((url) => {
+        if (url && db) {
+          record.remoteUrl = url;
+          try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(record);
+          } catch (_) {}
+        }
+      }).catch(() => {});
     }
     return record;
   }
@@ -213,17 +231,21 @@
       objectUrlCache.delete(id);
     }
     const db = await openMediaDB();
-    if (!db) return;
-    await new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(id);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      } catch (_) {
-        resolve();
-      }
-    });
+    if (db) {
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+    if (RE.cloud) {
+      RE.cloud.deleteMediaFromCloud(id);
+    }
   }
 
   async function getAllMediaMap() {
@@ -275,8 +297,11 @@
     getState() {
       return state;
     },
-    commit() {
+    commit(opts = {}) {
       saveState();
+      if (RE.cloud && RE.cloud.isReady() && !opts.skipCloud) {
+        RE.cloud.queueAndSyncCommit(opts);
+      }
     },
     resetAll(keepSettings = false) {
       const prevSettings = state.settings;
@@ -285,7 +310,6 @@
       saveState();
       return clearAllMedia();
     },
-    // Media API
     saveMedia: saveMediaItem,
     getMedia: getMediaItem,
     getMediaCached(id) {
@@ -293,26 +317,46 @@
     },
     getMediaUrl(id) {
       const rec = memoryMediaCache.get(id);
-      if (!rec) return '';
-      if (rec.dataUrl) return rec.dataUrl;
-      if (rec.blob) {
-        if (!objectUrlCache.has(id)) {
-          objectUrlCache.set(id, URL.createObjectURL(rec.blob));
+      if (rec) {
+        if (rec.dataUrl) return rec.dataUrl;
+        if (rec.blob) {
+          if (!objectUrlCache.has(id)) {
+            objectUrlCache.set(id, URL.createObjectURL(rec.blob));
+          }
+          return objectUrlCache.get(id);
         }
-        return objectUrlCache.get(id);
+        if (rec.remoteUrl) return rec.remoteUrl;
+      }
+      if (RE.cloud) {
+        const cloudUrl = RE.cloud.getRemoteMediaUrl(id);
+        if (cloudUrl) return cloudUrl;
       }
       return '';
     },
     deleteMedia: deleteMediaItem,
     preloadAllMedia: getAllMediaMap,
-    // Backup / Restore
     async exportBackup() {
-      const media = await getAllMediaMap();
+      const rawMedia = await getAllMediaMap();
+      const serializableMedia = {};
+      Object.entries(rawMedia).forEach(([id, item]) => {
+        if (!item) return;
+        serializableMedia[id] = {
+          id: item.id,
+          dataUrl: item.dataUrl || '',
+          remoteUrl: item.remoteUrl || RE.cloud?.getRemoteMediaUrl(id) || '',
+          storagePath: item.storagePath || '',
+          propertyId: item.propertyId || '',
+          name: item.name || 'file',
+          mime: item.mime || 'application/octet-stream',
+          size: item.size || 0,
+          createdAt: item.createdAt
+        };
+      });
       return JSON.stringify({
         exportedAt: new Date().toISOString(),
         schemaVersion: RE.SCHEMA_VERSION,
         state,
-        media
+        media: serializableMedia
       }, null, 2);
     },
     async importBackup(jsonText) {
@@ -328,6 +372,9 @@
         }
       }
       RE.bus.emit('system:restored', state);
+      if (RE.cloud && RE.cloud.isReady()) {
+        RE.cloud.queueAndSyncCommit({ summary: 'استيراد نسخة احتياطية' });
+      }
       return state;
     }
   };

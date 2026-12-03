@@ -202,6 +202,10 @@
       leaveGuard = null;
     },
 
+    hasLeaveGuard() {
+      return Boolean(leaveGuard);
+    },
+
     showLogin(redirectRoute = 'dashboard') {
       pendingRoute = redirectRoute || 'dashboard';
       document.getElementById('app-shell').classList.add('hidden');
@@ -296,22 +300,64 @@
     return false;
   }
 
+  function updateSyncPill(statusInfo = {}) {
+    const btn = document.getElementById('sync-status-btn');
+    const txt = document.getElementById('sync-status-text');
+    if (!btn || !txt) return;
+    const mode = statusInfo.mode || 'local';
+    btn.classList.remove('is-synced', 'is-syncing', 'is-offline', 'is-conflict', 'is-local');
+    btn.classList.add(`is-${mode}`);
+    const pending = (statusInfo.pendingCount || 0) + (statusInfo.mediaPendingCount || 0);
+    if (mode === 'synced') txt.textContent = 'متزامن سحابياً ✓';
+    else if (mode === 'syncing') txt.textContent = pending ? `مزامنة (${pending})...` : 'جاري المزامنة...';
+    else if (mode === 'offline') txt.textContent = pending ? `دون اتصال (${pending})` : 'دون اتصال';
+    else if (mode === 'conflict') txt.textContent = `تعارض (${statusInfo.conflictsCount || 1})`;
+    else txt.textContent = 'محلي';
+  }
+
   async function bootstrap() {
     await RE.storage.init();
-    await RE.seed.ensureSeedData();
-    RE.auth.ensureUserCredentials();
+    if (RE.cloud) {
+      await RE.cloud.init();
+    }
+    if (!RE.cloud || !RE.cloud.isReady()) {
+      await RE.seed.ensureSeedData();
+      RE.auth.ensureUserCredentials();
+    } else if (!RE.auth.isAuthenticated()) {
+      // Preserve clean unauthenticated settings until user signs in via Supabase Auth
+      RE.auth.ensureUserCredentials();
+    }
     await RE.storage.preloadAllMedia();
 
     RE.notifications.initListeners();
-    RE.notifications.checkExpiringListings();
+    if (RE.auth.isAuthenticated()) {
+      RE.notifications.checkExpiringListings();
+    }
 
     applySettingsToDOM();
     updateNotificationUI();
+    if (RE.cloud) updateSyncPill(RE.cloud.getStatus());
 
     // Event Bus Reactive Subscriptions
+    RE.bus.on('sync:status', updateSyncPill);
+    RE.bus.on('cloud:remote_change', () => {
+      updateNotificationUI();
+      const livePages = new Set(['dashboard', 'properties', 'requests', 'matching', 'partners', 'reports', 'notifications', 'users']);
+      const modalOpen = !document.getElementById('modal-root')?.classList.contains('hidden');
+      const activeEl = document.activeElement;
+      const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+      if (RE.auth.isAuthenticated() && livePages.has(currentRoute) && !leaveGuard && !modalOpen && !isTyping) {
+        const y = global.scrollY;
+        const page = RE.pages[currentRoute];
+        if (page) {
+          page.render(document.getElementById('page-content'), currentParams);
+          global.scrollTo({ top: y, behavior: 'auto' });
+        }
+      }
+    });
+
     RE.bus.on('settings:updated', () => {
       applySettingsToDOM();
-      // Re-render current page if needed so currency/company name changes reflect everywhere
       const authShell = document.getElementById('auth-shell');
       if (authShell && !authShell.classList.contains('hidden')) {
         RE.pages.login.render(authShell, { redirectRoute: pendingRoute });
@@ -323,7 +369,14 @@
       }
     });
     RE.bus.on('notifications:changed', updateNotificationUI);
-    RE.bus.on('auth:changed', renderSidebar);
+    RE.bus.on('auth:changed', () => {
+      renderSidebar();
+      if (RE.auth.isAuthenticated()) {
+        applySettingsToDOM();
+        updateNotificationUI();
+        RE.notifications.checkExpiringListings();
+      }
+    });
     RE.bus.on('*', ({ event, payload }) => RE.adapters.dispatchWebhook(event, payload));
 
     // Topbar & Sidebar Bindings
@@ -331,10 +384,15 @@
     document.getElementById('sidebar-close-btn').onclick = closeMobileSidebar;
     document.getElementById('sidebar-backdrop').onclick = closeMobileSidebar;
 
+    const syncBtn = document.getElementById('sync-status-btn');
+    if (syncBtn) {
+      syncBtn.onclick = () => RE.cloud?.openSyncStatusModal?.();
+    }
+
     const logoutBtn = document.getElementById('sidebar-logout-btn');
     if (logoutBtn) {
-      logoutBtn.onclick = () => {
-        RE.auth.logout();
+      logoutBtn.onclick = async () => {
+        await RE.auth.logout();
         closeMobileSidebar();
         RE.router.showLogin('dashboard');
         RE.ui.toast('تم تسجيل الخروج بنجاح', 'info');
@@ -344,7 +402,8 @@
     document.getElementById('theme-toggle-btn').onclick = () => {
       const s = RE.storage.getState().settings;
       s.theme = s.theme === 'dark' ? 'light' : 'dark';
-      RE.storage.commit();
+      RE.cloud?.setLocalPrefs?.({ theme: s.theme });
+      RE.storage.commit({ skipCloud: true });
       RE.bus.emit('settings:updated', s);
     };
 

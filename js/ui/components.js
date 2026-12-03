@@ -207,7 +207,7 @@
 
   function openPropertyDetailModal(propertyId, options = {}) {
     const state = RE.storage.getState();
-    const prop = state.properties.find((p) => p.id === propertyId);
+    const prop = options.property || state.properties.find((p) => p.id === propertyId);
     if (!prop) return toast('العقار غير موجود', 'danger');
     const allPhotos = getPropertyPhotosOrdered(prop);
     const vis = options.visibility || {};

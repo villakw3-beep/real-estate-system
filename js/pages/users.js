@@ -74,16 +74,19 @@
         };
 
         modal.querySelector('#um-cancel').onclick = closeModal;
-        modal.querySelector('#um-save').onclick = () => {
+        const saveBtn = modal.querySelector('#um-save');
+        saveBtn.onclick = async () => {
           const name = modal.querySelector('#um-name').value.trim();
-          const username = modal.querySelector('#um-username').value.trim();
+          const username = modal.querySelector('#um-username').value.trim().toLowerCase();
           const password = modal.querySelector('#um-password').value;
 
           if (!name || !username) return toast('يرجى إدخال الاسم الكامل واسم المستخدم للدخول', 'warning');
-          if (/\s/.test(username)) return toast('اسم المستخدم يجب أن يكون بدون مسافات', 'warning');
+          if (!/^[a-z0-9._-]{2,64}$/.test(username)) {
+            return toast('اسم المستخدم يجب أن يكون بأحرف إنجليزية وأرقام فقط بدون مسافات (2-64 حرفاً)', 'warning');
+          }
 
           const dupUser = (state.users || []).some(
-            (u) => (!editUser || u.id !== editUser.id) && String(u.username || '').trim().toLowerCase() === username.toLowerCase()
+            (u) => (!editUser || u.id !== editUser.id) && String(u.username || '').trim().toLowerCase() === username
           );
           if (dupUser) return toast('اسم المستخدم مستخدم مسبقاً لموظف آخر', 'danger');
 
@@ -107,6 +110,29 @@
             roleLabel,
             permissions
           };
+
+          if (RE.auth.isCloudMode()) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'جاري الحفظ على الخادم...';
+            try {
+              const res = await RE.cloud.adminUserAction({
+                action: editUser ? 'update' : 'create',
+                user: { ...payload, id: editUser?.id, password }
+              });
+              if (!res.ok) {
+                return toast(res.error || 'تعذر حفظ المستخدم على الخادم', 'danger');
+              }
+              RE.bus.emit('auth:changed');
+              closeModal();
+              paint();
+              toast(editUser ? 'تم تحديث المستخدم والصلاحيات على الخادم ✓' : 'تم إنشاء حساب المستخدم بنجاح على الخادم ✓', 'success');
+              return;
+            } finally {
+              saveBtn.disabled = false;
+              saveBtn.textContent = editUser ? 'حفظ التغييرات' : 'إنشاء المستخدم';
+            }
+          }
+
           if (password) {
             payload.passwordHash = RE.auth.hashPassword(password);
           }
@@ -167,7 +193,7 @@
                         <td><span class="badge ${u.active ? 'badge-success' : 'badge-danger'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
                         <td>
                           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            ${!isActiveSession && u.active ? `<button class="btn btn-outline btn-sm" data-switch-user="${u.id}">تبديل الجلسة</button>` : ''}
+                            ${!RE.auth.isCloudMode() && !isActiveSession && u.active ? `<button class="btn btn-outline btn-sm" data-switch-user="${u.id}">تبديل الجلسة</button>` : ''}
                             <button class="btn btn-outline btn-sm" data-edit-user="${u.id}">${icon('edit')} تعديل</button>
                             ${users.length > 1 && !isActiveSession ? `<button class="btn btn-danger btn-sm" data-toggle-user="${u.id}">${u.active ? 'إيقاف' : 'تفعيل'}</button>` : ''}
                           </div>
@@ -197,9 +223,20 @@
           };
         });
         container.querySelectorAll('[data-toggle-user]').forEach((b) => {
-          b.onclick = () => {
+          b.onclick = async () => {
             const u = users.find((x) => x.id === b.dataset.toggleUser);
             if (!u) return;
+            if (RE.auth.isCloudMode()) {
+              const res = await RE.cloud.adminUserAction({
+                action: 'toggle_active',
+                userId: u.id,
+                active: !u.active
+              });
+              if (!res.ok) return toast(res.error || 'تعذر تغيير حالة الحساب', 'danger');
+              toast(u.active ? 'تم إيقاف الحساب' : 'تم تفعيل الحساب', 'success');
+              paint();
+              return;
+            }
             u.active = !u.active;
             RE.storage.commit();
             paint();

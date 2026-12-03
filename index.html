@@ -73,6 +73,12 @@
             <input id="global-search-input" type="search" placeholder="بحث سريع (كود، منطقة، عميل، مكتب...)" autocomplete="off" />
           </div>
 
+          <!-- Cloud Sync Status Pill -->
+          <button id="sync-status-btn" class="sync-pill is-local hide-xs" type="button" title="حالة المزامنة السحابية وسجل التدقيق" aria-label="حالة المزامنة">
+            <span class="sync-dot"></span>
+            <span id="sync-status-text">محلي</span>
+          </button>
+
           <!-- Theme Toggle -->
           <button id="theme-toggle-btn" class="icon-btn" type="button" title="تبديل الوضع الليلي / النهاري" aria-label="تبديل الوضع">
             <span id="theme-toggle-icon"></span>
@@ -115,10 +121,12 @@
   <!-- Printable A4 (210mm x 297mm) PDF Container -->
   <div id="print-a4-root" class="print-a4-root" aria-hidden="true"></div>
 
-  <!-- Core Scripts (Loaded in dependency order; works on both file:// and http://) -->
+  <!-- Core Scripts (Loaded in dependency order) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script defer src="js/core/event-bus.js"></script>
   <script defer src="js/core/schema.js"></script>
   <script defer src="js/core/storage.js"></script>
+  <script defer src="js/core/supabase-sync.js"></script>
   <script defer src="js/core/auth.js"></script>
   <script defer src="js/core/adapters.js"></script>
   <script defer src="js/core/numbering.js"></script>

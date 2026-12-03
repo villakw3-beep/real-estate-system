@@ -5,13 +5,7 @@
   const SESSION_KEY = 're_auth_session_v1';
   const SALT = 'RE_PLATFORM_SALT_V1::';
 
-  const DEFAULT_CREDENTIALS = {
-    usr_admin: { username: 'admin', pass: 'Admin@2026' },
-    usr_sales: { username: 'sara', pass: 'Sara@2026' },
-    usr_broker: { username: 'khaled', pass: 'Khaled@2026' }
-  };
-
-  // Pure-JS synchronous SHA-256 (works on HTTPS, HTTP LAN, and file:// without crypto.subtle)
+  // Pure-JS synchronous SHA-256 (used only for offline/local-only compatibility)
   const K = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -57,28 +51,17 @@
     let h5 = 0x9b05688c;
     let h6 = 0x1f83d9ab;
     let h7 = 0x5be0cd19;
-
     const w = new Uint32Array(64);
 
     for (let offset = 0; offset < paddedLen; offset += 64) {
-      for (let i = 0; i < 16; i += 1) {
-        w[i] = view.getUint32(offset + i * 4, false);
-      }
+      for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(offset + i * 4, false);
       for (let i = 16; i < 64; i += 1) {
         const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
         const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
         w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
       }
 
-      let a = h0;
-      let b = h1;
-      let c = h2;
-      let d = h3;
-      let e = h4;
-      let f = h5;
-      let g = h6;
-      let h = h7;
-
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
       for (let i = 0; i < 64; i += 1) {
         const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
         const ch = (e & f) ^ (~e & g);
@@ -86,30 +69,14 @@
         const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
         const maj = (a & b) ^ (a & c) ^ (b & c);
         const temp2 = (S0 + maj) >>> 0;
-
-        h = g;
-        g = f;
-        f = e;
-        e = (d + temp1) >>> 0;
-        d = c;
-        c = b;
-        b = a;
-        a = (temp1 + temp2) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
       }
 
-      h0 = (h0 + a) >>> 0;
-      h1 = (h1 + b) >>> 0;
-      h2 = (h2 + c) >>> 0;
-      h3 = (h3 + d) >>> 0;
-      h4 = (h4 + e) >>> 0;
-      h5 = (h5 + f) >>> 0;
-      h6 = (h6 + g) >>> 0;
-      h7 = (h7 + h) >>> 0;
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
     }
 
-    return [h0, h1, h2, h3, h4, h5, h6, h7]
-      .map((n) => n.toString(16).padStart(8, '0'))
-      .join('');
+    return [h0, h1, h2, h3, h4, h5, h6, h7].map((n) => n.toString(16).padStart(8, '0')).join('');
   }
 
   function clearStoredSessions() {
@@ -129,9 +96,9 @@
     },
 
     ensureUserCredentials() {
+      // Cloud mode stores credentials strictly inside Supabase Auth; strip any stale local passwords
       const state = RE.storage.getState();
       let changed = false;
-
       if (!state.settings) {
         state.settings = JSON.parse(JSON.stringify(RE.DEFAULT_SETTINGS));
         changed = true;
@@ -140,44 +107,13 @@
         state.settings.requireLogin = true;
         changed = true;
       }
-
-      const usedUsernames = new Set();
       (state.users || []).forEach((u) => {
-        if (u.username) usedUsernames.add(String(u.username).trim().toLowerCase());
-      });
-
-      (state.users || []).forEach((u) => {
-        const def = DEFAULT_CREDENTIALS[u.id];
-        if (!u.username) {
-          let candidate = def ? def.username : '';
-          if (!candidate && u.email && u.email.includes('@')) {
-            candidate = u.email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
-          }
-          if (!candidate) {
-            candidate = `user_${String(u.id || '').slice(-4) || Math.random().toString(36).slice(2, 6)}`;
-          }
-          let unique = candidate;
-          let idx = 1;
-          while (usedUsernames.has(unique.toLowerCase())) {
-            unique = `${candidate}${idx}`;
-            idx += 1;
-          }
-          u.username = unique;
-          usedUsernames.add(unique.toLowerCase());
-          changed = true;
-        }
-        if (!u.passwordHash) {
-          const raw = u.password || (def ? def.pass : 'User@2026');
-          u.passwordHash = this.hashPassword(raw);
-          changed = true;
-        }
         if ('password' in u) {
           delete u.password;
           changed = true;
         }
       });
-
-      if (changed) RE.storage.commit();
+      if (changed) RE.storage.commit({ skipCloud: true });
     },
 
     getSession() {
@@ -201,10 +137,17 @@
         store.setItem(SESSION_KEY, payload);
       } catch (_) {}
       state.activeUserId = userId;
-      RE.storage.commit();
+      RE.storage.commit({ skipCloud: true });
+    },
+
+    isCloudMode() {
+      return Boolean(RE.cloud && RE.cloud.isReady());
     },
 
     isAuthenticated() {
+      if (this.isCloudMode()) {
+        return RE.cloud.isAuthenticated();
+      }
       const state = RE.storage.getState();
       if (state.settings && state.settings.requireLogin === false) {
         return true;
@@ -215,6 +158,9 @@
     },
 
     getActiveUser() {
+      if (this.isCloudMode()) {
+        return RE.cloud.getActiveProfile();
+      }
       const state = RE.storage.getState();
       const users = state.users || [];
       if (state.settings && state.settings.requireLogin === false) {
@@ -237,14 +183,24 @@
       if (!this.isAuthenticated()) return false;
       if (!permission) return true;
       const user = this.getActiveUser();
-      return Boolean(user && (user.permissions || []).includes(permission));
+      if (!user) return false;
+      if (user.role === 'admin') return true;
+      return (user.permissions || []).includes(permission);
     },
 
-    login(identifier, password, rememberMe = false) {
+    async login(identifier, password, rememberMe = false) {
       const id = String(identifier || '').trim().toLowerCase();
       const pw = String(password || '');
       if (!id || !pw) {
         return { ok: false, error: 'يرجى إدخال اسم المستخدم وكلمة المرور' };
+      }
+
+      if (this.isCloudMode()) {
+        const res = await RE.cloud.signInWithPassword(id, pw, rememberMe);
+        if (res.ok && res.user) {
+          this.setSessionUser(res.user.id, Boolean(rememberMe));
+        }
+        return res;
       }
 
       const state = RE.storage.getState();
@@ -253,7 +209,7 @@
           || (u.email && String(u.email).trim().toLowerCase() === id)
       );
 
-      if (!user || user.passwordHash !== this.hashPassword(pw)) {
+      if (!user || !user.passwordHash || user.passwordHash !== this.hashPassword(pw)) {
         return { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
       }
       if (user.active === false) {
@@ -265,22 +221,34 @@
       return { ok: true, user };
     },
 
-    logout() {
+    async logout() {
       clearStoredSessions();
+      if (this.isCloudMode()) {
+        await RE.cloud.signOut();
+      }
       RE.bus.emit('auth:changed', null);
     },
 
     verifyPassword(user, rawPassword) {
-      return Boolean(user && user.passwordHash === this.hashPassword(rawPassword));
+      if (this.isCloudMode()) return true; // Verified server-side by Supabase Auth in /api/admin-users
+      return Boolean(user && user.passwordHash && user.passwordHash === this.hashPassword(rawPassword));
     },
 
-    changePassword(userId, newPassword) {
+    async changePassword(userId, newPassword, oldPassword = '') {
+      if (this.isCloudMode()) {
+        return RE.cloud.adminUserAction({
+          action: 'change_password',
+          userId,
+          oldPassword,
+          newPassword
+        });
+      }
       const state = RE.storage.getState();
       const user = (state.users || []).find((u) => u.id === userId);
-      if (!user) return false;
+      if (!user) return { ok: false, error: 'المستخدم غير موجود' };
       user.passwordHash = this.hashPassword(newPassword);
       RE.storage.commit();
-      return true;
+      return { ok: true };
     }
   };
 })(window);
