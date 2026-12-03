@@ -1,9 +1,9 @@
 /* Design Tokens & Theme Variables (Reactive to Settings) */
 :root {
   /* Dynamic Brand Colors (overridden by JS from Settings) */
-  --brand-primary: #0f4c3a;
-  --brand-primary-hover: #0b3a2c;
-  --brand-primary-rgb: 15, 76, 58;
+  --brand-primary: #162d4c;
+  --brand-primary-hover: #0e1e36;
+  --brand-primary-rgb: 22, 45, 76;
   --brand-primary-soft: rgba(var(--brand-primary-rgb), 0.1);
 
   --brand-accent: #c59b43;
@@ -12,24 +12,24 @@
   --brand-accent-soft: rgba(var(--brand-accent-rgb), 0.14);
 
   /* Light Theme Surface & Ink */
-  --bg-body: #f5f4ef;
+  --bg-body: #f5f6f9;
   --bg-surface: #ffffff;
-  --bg-surface-2: #faf9f6;
-  --bg-surface-hover: #f0eee7;
-  --bg-sidebar: #0e1f1a;
-  --bg-sidebar-end: #091512;
+  --bg-surface-2: #f8f9fc;
+  --bg-surface-hover: #eef1f7;
+  --bg-sidebar: #102138;
+  --bg-sidebar-end: #0a1626;
   --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
   --bg-sidebar-pill: rgba(255, 255, 255, 0.06);
-  --bg-sidebar-active: rgba(var(--brand-accent-rgb), 0.2);
-  --border-sidebar: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-active: rgba(var(--brand-accent-rgb), 0.22);
+  --border-sidebar: rgba(255, 255, 255, 0.09);
 
-  --text-primary: #17201c;
-  --text-secondary: #53605a;
-  --text-muted: #7f8c86;
+  --text-primary: #141c29;
+  --text-secondary: #4c5a70;
+  --text-muted: #7a879b;
   --text-inverse: #ffffff;
-  --text-sidebar: #e9eeeb;
+  --text-sidebar: #e9eef6;
   --text-sidebar-strong: #ffffff;
-  --text-sidebar-muted: #9eb2aa;
+  --text-sidebar-muted: #9eb0c9;
 
   --border-color: #e4e1d8;
   --border-strong: #cfc9ba;

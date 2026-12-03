@@ -137,6 +137,25 @@
     `;
   }
 
+  function buildAllSelectableFields(prop) {
+    const fields = [
+      { key: 'typeLabel', label: 'نوع العقار', value: prop.typeLabel || '—', group: 'core' },
+      { key: 'governorate', label: 'المحافظة', value: prop.governorate || '—', group: 'core' },
+      { key: 'area', label: 'المنطقة', value: prop.area || '—', group: 'core' }
+    ];
+    if (prop.block) fields.push({ key: 'block', label: 'القطعة', value: prop.block, group: 'address' });
+    if (prop.avenue) fields.push({ key: 'avenue', label: 'الجادة', value: prop.avenue, group: 'address' });
+    if (prop.street) fields.push({ key: 'street', label: 'الشارع', value: prop.street, group: 'address' });
+    if (prop.plotNumber) fields.push({ key: 'plotNumber', label: 'رقم العقار / القسيمة', value: prop.plotNumber, group: 'address' });
+    if (prop.civilNumber) fields.push({ key: 'civilNumber', label: 'الرقم الآلي', value: prop.civilNumber, group: 'address' });
+
+    const specCells = getSpecsSummaryCells(prop);
+    specCells.forEach((c, idx) => {
+      fields.push({ key: `spec_${idx}`, label: c.label, value: c.value, group: 'specs' });
+    });
+    return fields;
+  }
+
   function buildA4Html(prop, vis) {
     const { esc, formatDate, getStatusMeta, getPropertyPhotosOrdered } = RE.ui;
     const settings = RE.storage.getState().settings;
@@ -154,8 +173,16 @@
 
     const gmaps = RE.adapters.buildGoogleMapsUrl(prop);
     const kfinder = RE.adapters.buildKuwaitFinderUrl(prop);
-    const specCells = vis.showSpecs ? getSpecsSummaryCells(prop) : [];
     const purpose = vis.purpose || deriveDefaultPurpose(prop);
+    const hiddenKeys = vis.hiddenFieldKeys instanceof Set ? vis.hiddenFieldKeys : new Set();
+
+    const allFields = buildAllSelectableFields(prop);
+    const visibleCells = allFields.filter((f) => {
+      if (hiddenKeys.has(f.key)) return false;
+      if (f.group === 'address' && !vis.showAddress) return false;
+      if (f.group === 'specs' && !vis.showSpecs) return false;
+      return true;
+    });
 
     // Never expose external/partner source names or internal source notes
     const marketerContact = prop.source?.type === 'direct' && prop.source?.marketerPhone
@@ -165,12 +192,12 @@
     return `
       <div class="a4-sheet">
         <div class="a4-body-stack">
-          <!-- Top Brand Header (شركة فيلا العقارية) -->
+          <!-- Top Brand Header (شركة فيلا لأعمال السمسرة العقارية) -->
           <div class="a4-header">
             <div class="a4-brand">
               <div class="a4-logo">${logoHtml}</div>
               <div>
-                <h1 class="a4-company-name">${esc(settings.companyName || 'شركة فيلا العقارية')}</h1>
+                <h1 class="a4-company-name">${esc(settings.companyName || 'شركة فيلا لأعمال السمسرة العقارية')}</h1>
                 <div class="a4-company-sub">${esc(settings.companyTagline || 'عرض عقاري معتمد')}</div>
               </div>
             </div>
@@ -187,7 +214,7 @@
               <h2 class="a4-prop-title">${esc(prop.typeLabel)} — ${esc(prop.area || 'الكويت')}${prop.governorate ? ` (${esc(prop.governorate)})` : ''}</h2>
               <div class="a4-prop-loc">
                 ${vis.showAddress
-                  ? esc(prop.locationText || `${prop.governorate || ''} • ${prop.area || ''}${prop.block ? ` • قطعة ${prop.block}` : ''}${prop.plotNumber ? ` • رقم ${prop.plotNumber}` : ''}`)
+                  ? esc(prop.locationText || [prop.governorate, prop.area, prop.block ? `قطعة ${prop.block}` : '', prop.avenue ? `جادة ${prop.avenue}` : '', prop.street, prop.plotNumber ? `رقم ${prop.plotNumber}` : ''].filter(Boolean).join(' • '))
                   : esc(`${prop.governorate || ''} • ${prop.area || ''}`)}
               </div>
             </div>
@@ -202,52 +229,48 @@
           <!-- Adaptive Photo Gallery -->
           ${buildGalleryHtml(filteredPhotos, esc)}
 
-          <!-- Dynamic Specifications Grid -->
-          ${vis.showSpecs ? `
+          <!-- Dynamic Selectable Specifications & Address Grid -->
+          ${visibleCells.length ? `
             <div class="a4-specs-grid">
-              <div class="a4-spec-cell"><div class="a4-spec-label">نوع العقار</div><div class="a4-spec-value">${esc(prop.typeLabel)}</div></div>
-              <div class="a4-spec-cell"><div class="a4-spec-label">المحافظة</div><div class="a4-spec-value">${esc(prop.governorate || '—')}</div></div>
-              <div class="a4-spec-cell"><div class="a4-spec-label">المنطقة</div><div class="a4-spec-value">${esc(prop.area || '—')}</div></div>
-              ${vis.showAddress ? `
-                <div class="a4-spec-cell"><div class="a4-spec-label">القطعة / الشارع / الرقم</div><div class="a4-spec-value">${esc([prop.block ? `ق ${prop.block}` : '', prop.street || '', prop.plotNumber ? `رقم ${prop.plotNumber}` : ''].filter(Boolean).join(' • ') || '—')}</div></div>
-              ` : ''}
-              ${specCells.slice(0, 12).map((c) => `
-                <div class="a4-spec-cell"><div class="a4-spec-label">${esc(c.label)}</div><div class="a4-spec-value">${esc(c.value)}</div></div>
+              ${visibleCells.slice(0, 16).map((c) => `
+                <div class="a4-spec-cell"><div class="a4-spec-label">${esc(c.label)}</div><div class="a4-spec-value" ${c.key === 'civilNumber' ? 'dir="ltr"' : ''}>${esc(c.value)}</div></div>
               `).join('')}
             </div>
           ` : ''}
 
           <!-- Notes & Location Map (Internal Source Notes NEVER shown) -->
-          <div class="a4-two-col">
-            ${vis.showNotes ? `
-              <div class="a4-box">
-                <h3 class="a4-box-title">ملاحظات ومواصفات العرض</h3>
-                <p class="a4-desc-text">${esc(prop.notes || prop.siteNotes || 'عقار مميز لدى شركة فيلا العقارية، للمعاينة والتفاصيل يرجى التواصل معنا.')}</p>
-              </div>
-            ` : `<div class="a4-box"><h3 class="a4-box-title">معلومات العرض</h3><p class="a4-desc-text">عرض عقاري رسمي من ${esc(settings.companyName || 'شركة فيلا العقارية')}.</p></div>`}
+          ${(vis.showNotes || vis.showMap) ? `
+            <div class="a4-two-col" style="${(!vis.showNotes || !vis.showMap) ? 'grid-template-columns: 1fr;' : ''}">
+              ${vis.showNotes ? `
+                <div class="a4-box">
+                  <h3 class="a4-box-title">الملاحظات والمواصفات العامة</h3>
+                  <p class="a4-desc-text">${esc(prop.notes || prop.siteNotes || `عقار مميز لدى ${settings.companyName || 'شركة فيلا لأعمال السمسرة العقارية'}، للمعاينة والتفاصيل يرجى التواصل معنا.`)}</p>
+                </div>
+              ` : ''}
 
-            ${vis.showAddress ? `
-              <div class="a4-box a4-map-card">
-                <h3 class="a4-box-title">الموقع الجغرافي والخريطة</h3>
-                <div class="a4-map-visual">
-                  <div>
-                    <div style="font-weight:800;color:var(--brand-primary);font-size:12px;">📍 ${esc(prop.area || '')} - ${esc(prop.governorate || '')}</div>
-                    <div style="color:#4b5563;font-size:10.5px;margin-top:3px;">
-                      ${prop.lat && prop.lng ? `الإحداثيات: <span style="direction:ltr;display:inline-block;">${prop.lat}, ${prop.lng}</span>` : 'الموقع مسجل في النظام'}
+              ${vis.showMap ? `
+                <div class="a4-box a4-map-card">
+                  <h3 class="a4-box-title">خريطة الموقع والروابط المباشرة</h3>
+                  <div class="a4-map-visual">
+                    <div>
+                      <div style="font-weight:800;color:var(--brand-primary);font-size:12px;">📍 ${esc(prop.area || '')} - ${esc(prop.governorate || '')}</div>
+                      <div style="color:#4b5563;font-size:10.5px;margin-top:3px;">
+                        ${prop.lat && prop.lng ? `الإحداثيات: <span style="direction:ltr;display:inline-block;">${prop.lat}, ${prop.lng}</span>` : 'الموقع مسجل في النظام'}
+                      </div>
+                      ${vis.showAddress && !hiddenKeys.has('civilNumber') && prop.civilNumber ? `<div style="color:#4b5563;font-size:10.5px;">الرقم الآلي: <span dir="ltr">${esc(prop.civilNumber)}</span></div>` : ''}
                     </div>
-                    ${prop.civilNumber ? `<div style="color:#4b5563;font-size:10.5px;">العنوان المدني: ${esc(prop.civilNumber)}</div>` : ''}
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2">
+                      <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+                    </svg>
                   </div>
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2">
-                    <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-                  </svg>
+                  <div style="font-size:10px;color:#4b5563;word-break:break-all;">
+                    <strong>Google Maps:</strong> <a href="${esc(gmaps)}">${esc(gmaps)}</a><br/>
+                    <strong>Kuwait Finder:</strong> <a href="${esc(kfinder)}">${esc(kfinder)}</a>
+                  </div>
                 </div>
-                <div style="font-size:10px;color:#4b5563;word-break:break-all;">
-                  <strong>Google Maps:</strong> <a href="${esc(gmaps)}">${esc(gmaps)}</a><br/>
-                  <strong>Kuwait Finder:</strong> <a href="${esc(kfinder)}">${esc(kfinder)}</a>
-                </div>
-              </div>
-            ` : `<div class="a4-box"><h3 class="a4-box-title">المنطقة</h3><p class="a4-desc-text">${esc(prop.governorate || '')} - ${esc(prop.area || '')} (العنوان التفصيلي عند التواصل)</p></div>`}
-          </div>
+              ` : ''}
+            </div>
+          ` : ''}
         </div>
 
         <!-- Footer Contact Info -->
@@ -271,7 +294,7 @@
   }
 
   function getSelfContainedPrintCss(settings, sheetWidth = '210mm', sheetMinHeight = '297mm') {
-    const primary = settings?.primaryColor || '#0f4c3a';
+    const primary = settings?.primaryColor || '#162d4c';
     const accent = settings?.accentColor || '#c59b43';
     return `
       :root { --brand-primary: ${primary}; --brand-accent: ${accent}; }
@@ -504,15 +527,18 @@
       if (!prop) return RE.ui.toast('العقار غير موجود', 'danger');
 
       const allPhotos = RE.ui.getPropertyPhotosOrdered(prop);
+      const selectableFields = buildAllSelectableFields(prop);
       const vis = {
         purpose: initialVisibility?.purpose || deriveDefaultPurpose(prop),
         showPhotos: initialVisibility?.showPhotos !== undefined ? Boolean(initialVisibility.showPhotos) : true,
         selectedPhotoIds: Array.isArray(initialVisibility?.selectedPhotoIds) ? [...initialVisibility.selectedPhotoIds] : allPhotos.map((p) => p.id),
         showPrice: initialVisibility?.showPrice !== undefined ? Boolean(initialVisibility.showPrice) : true,
         showAddress: initialVisibility?.showAddress !== undefined ? Boolean(initialVisibility.showAddress) : true,
+        showMap: initialVisibility?.showMap !== undefined ? Boolean(initialVisibility.showMap) : true,
         showMarketerPhone: initialVisibility?.showMarketerPhone !== undefined ? Boolean(initialVisibility.showMarketerPhone) : true,
         showSpecs: initialVisibility?.showSpecs !== undefined ? Boolean(initialVisibility.showSpecs) : true,
-        showNotes: initialVisibility?.showNotes !== undefined ? Boolean(initialVisibility.showNotes) : true
+        showNotes: initialVisibility?.showNotes !== undefined ? Boolean(initialVisibility.showNotes) : true,
+        hiddenFieldKeys: new Set(Array.isArray(initialVisibility?.hiddenFieldKeys) ? initialVisibility.hiddenFieldKeys : [])
       };
 
       let customFileEdited = false;
@@ -536,27 +562,49 @@
               </div>
             </div>
 
-            <!-- Visibility Checkboxes -->
-            <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--brand-primary);">التحكم في الخانات الظاهرة (دون حذفها من العقار الأصل):</div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <!-- Section Visibility Checkboxes -->
+            <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--brand-primary);">إظهار أو إخفاء الأقسام الرئيسية (دون حذفها من العقار الأصل):</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-photos" ${vis.showPhotos ? 'checked' : ''} /> <span>الصور</span></label>
               <label class="pdf-toggle-pill"><input type="checkbox" id="pv-price" ${vis.showPrice ? 'checked' : ''} /> <span>السعر وطريقة العرض</span></label>
-              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-address" ${vis.showAddress ? 'checked' : ''} /> <span>العنوان التفصيلي والخريطة</span></label>
-              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-phone" ${vis.showMarketerPhone ? 'checked' : ''} /> <span>رقم المسوق والتواصل</span></label>
-              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-specs" ${vis.showSpecs ? 'checked' : ''} /> <span>المواصفات وخصائص الموقع</span></label>
-              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-notes" ${vis.showNotes ? 'checked' : ''} /> <span>الملاحظات الإضافية</span></label>
+              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-address" ${vis.showAddress ? 'checked' : ''} /> <span>العنوان التفصيلي</span></label>
+              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-map" ${vis.showMap ? 'checked' : ''} /> <span>خريطة الموقع</span></label>
+              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-phone" ${vis.showMarketerPhone ? 'checked' : ''} /> <span>رقم المسوق المخصص للتواصل</span></label>
+              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-specs" ${vis.showSpecs ? 'checked' : ''} /> <span>المواصفات</span></label>
+              <label class="pdf-toggle-pill"><input type="checkbox" id="pv-notes" ${vis.showNotes ? 'checked' : ''} /> <span>الملاحظات العامة</span></label>
             </div>
 
-            ${allPhotos.length > 1 ? `
+            ${allPhotos.length ? `
               <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-color);display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                <span style="font-size:12px;font-weight:700;">اختيار صور محددة:</span>
+                <span style="font-size:12px;font-weight:800;">اختيار الصور المراد إظهارها (${allPhotos.length}):</span>
                 ${allPhotos.map((ph, idx) => `
                   <label class="pdf-toggle-pill" style="font-size:11.5px;">
                     <input type="checkbox" class="pv-photo-pick" value="${RE.ui.esc(ph.id)}" ${vis.selectedPhotoIds.includes(ph.id) ? 'checked' : ''} />
+                    <img src="${ph.url}" style="width:24px;height:18px;object-fit:cover;border-radius:4px;" alt="" />
                     <span>صورة #${idx + 1}</span>
                   </label>
                 `).join('')}
               </div>
+            ` : ''}
+
+            ${selectableFields.length ? `
+              <details style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border-color);">
+                <summary style="cursor:pointer;font-size:12px;font-weight:800;color:var(--brand-primary);">
+                  ⚙️ تخصيص الخانات الفردية المراد إظهارها أو إخفاؤها (${selectableFields.length} خانة)
+                </summary>
+                <div style="margin-top:8px;display:flex;gap:8px;margin-bottom:8px;">
+                  <button type="button" id="pv-fields-all" class="btn btn-outline btn-sm">تحديد الكل</button>
+                  <button type="button" id="pv-fields-none" class="btn btn-outline btn-sm">إخفاء الكل</button>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:7px;">
+                  ${selectableFields.map((f) => `
+                    <label class="pdf-toggle-pill" style="font-size:11.5px;">
+                      <input type="checkbox" class="pdf-field-pick" value="${RE.ui.esc(f.key)}" ${!vis.hiddenFieldKeys.has(f.key) ? 'checked' : ''} />
+                      <span>${RE.ui.esc(f.label)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </details>
             ` : ''}
           </div>
           <div class="a4-preview-wrapper" id="a4-live-sheet-container"></div>
@@ -604,6 +652,7 @@
       modal.querySelector('#pv-photos').onchange = (e) => { vis.showPhotos = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-price').onchange = (e) => { vis.showPrice = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-address').onchange = (e) => { vis.showAddress = e.target.checked; refreshSheet(); };
+      modal.querySelector('#pv-map').onchange = (e) => { vis.showMap = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-phone').onchange = (e) => { vis.showMarketerPhone = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-specs').onchange = (e) => { vis.showSpecs = e.target.checked; refreshSheet(); };
       modal.querySelector('#pv-notes').onchange = (e) => { vis.showNotes = e.target.checked; refreshSheet(); };
@@ -613,6 +662,29 @@
           refreshSheet();
         };
       });
+      modal.querySelectorAll('.pdf-field-pick').forEach((cb) => {
+        cb.onchange = () => {
+          if (cb.checked) vis.hiddenFieldKeys.delete(cb.value);
+          else vis.hiddenFieldKeys.add(cb.value);
+          refreshSheet();
+        };
+      });
+      const allBtn = modal.querySelector('#pv-fields-all');
+      const noneBtn = modal.querySelector('#pv-fields-none');
+      if (allBtn) {
+        allBtn.onclick = () => {
+          vis.hiddenFieldKeys.clear();
+          modal.querySelectorAll('.pdf-field-pick').forEach((cb) => { cb.checked = true; });
+          refreshSheet();
+        };
+      }
+      if (noneBtn) {
+        noneBtn.onclick = () => {
+          selectableFields.forEach((f) => vis.hiddenFieldKeys.add(f.key));
+          modal.querySelectorAll('.pdf-field-pick').forEach((cb) => { cb.checked = false; });
+          refreshSheet();
+        };
+      }
 
       modal.querySelector('#a4-print-btn').onclick = () => {
         printViaIsolatedFrame(latestSheetHtml, currentFileName, settings);

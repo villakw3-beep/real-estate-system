@@ -1246,6 +1246,24 @@ table.data-table tbody tr:hover {
   gap: 10px;
 }
 
+.pf-paci-panel {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(var(--brand-primary-rgb), 0.045);
+  border: 1px solid rgba(var(--brand-primary-rgb), 0.2);
+}
+
+.pf-paci-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--brand-primary);
+}
+
 .pf-media-split {
   margin-top: 18px;
   display: grid;

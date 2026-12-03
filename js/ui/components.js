@@ -299,9 +299,10 @@
             <div><span style="color:var(--text-muted);">المنطقة:</span> <strong>${esc(prop.area || '—')}</strong></div>
             ${showAddress ? `
               <div><span style="color:var(--text-muted);">القطعة:</span> <strong>${esc(prop.block || '—')}</strong></div>
+              ${prop.avenue ? `<div><span style="color:var(--text-muted);">الجادة:</span> <strong>${esc(prop.avenue)}</strong></div>` : ''}
               <div><span style="color:var(--text-muted);">الشارع:</span> <strong>${esc(prop.street || '—')}</strong></div>
               <div><span style="color:var(--text-muted);">رقم العقار / القسيمة:</span> <strong>${esc(prop.plotNumber || '—')}</strong></div>
-              ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم المدني:</span> <strong>${esc(prop.civilNumber)}</strong></div>` : ''}
+              ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم الآلي:</span> <strong dir="ltr">${esc(prop.civilNumber)}</strong></div>` : ''}
             ` : ''}
             ${showSpecs ? specCells.map((c) => `
               <div><span style="color:var(--text-muted);">${esc(c.label)}:</span> <strong>${esc(c.value)}</strong></div>

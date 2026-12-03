@@ -85,10 +85,18 @@
           extensionsData: { ...base.extensionsData, ...(parsed.extensionsData || {}) }
         };
 
-        if (state.settings && state.settings.companyName === 'دار النخبة العقارية') {
-          state.settings.companyName = 'شركة فيلا العقارية';
-          saveState();
+        let identityUpdated = false;
+        if (state.settings && (state.settings.companyName === 'دار النخبة العقارية' || state.settings.companyName === 'شركة فيلا العقارية')) {
+          state.settings.companyName = 'شركة فيلا لأعمال السمسرة العقارية';
+          identityUpdated = true;
         }
+        if (state.settings && state.settings.primaryColor === '#0f4c3a' && state.settings.sidebarColor === '#0e1f1a') {
+          state.settings.primaryColor = '#162d4c';
+          state.settings.accentColor = '#c59b43';
+          state.settings.sidebarColor = '#102138';
+          identityUpdated = true;
+        }
+        if (identityUpdated) saveState();
         // Non-destructive v1 -> v2 schema migration
         if (!parsed.schemaVersion || Number(parsed.schemaVersion) < RE.SCHEMA_VERSION) {
           const customTypes = (state.propertyTypes || []).filter((t) => t && String(t.id || '').startsWith('custom_'));

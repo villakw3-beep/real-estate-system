@@ -88,6 +88,7 @@
       let governorate = editProp?.governorate || '';
       let area = editProp?.area || '';
       let block = editProp?.block || '';
+      let avenue = editProp?.avenue || '';
       let street = editProp?.street || '';
       let plotNumber = editProp?.plotNumber || '';
       let lat = editProp?.lat || '';
@@ -95,6 +96,8 @@
       let googleMapsUrl = editProp?.googleMapsUrl || '';
       let kuwaitFinderUrl = editProp?.kuwaitFinderUrl || '';
       let civilNumber = editProp?.civilNumber || '';
+      let paciStatusMsg = '';
+      let paciStatusKind = 'muted'; // muted | error | info | success
       let photos = editProp ? [...(editProp.photos || [])] : [];
       let mainPhotoId = editProp ? (editProp.mainPhotoId || photos[0] || '') : '';
       let videos = editProp ? [...(editProp.videos || [])] : [];
@@ -163,9 +166,13 @@
         if (governorate) locParts.push(governorate);
         if (area) locParts.push(area);
         if (block) locParts.push(`قطعة ${block}`);
+        if (avenue) locParts.push(`جادة ${avenue}`);
         if (street) locParts.push(street);
         if (plotNumber) locParts.push(`رقم ${plotNumber}`);
         if (typeCfg.showSiteProps !== false && sitePosition) locParts.push(sitePosition);
+
+        const resolvedGoogleMaps = googleMapsUrl.trim() || (lat && lng ? RE.adapters.buildExactGoogleMapsUrl(lat, lng) : '');
+        const resolvedKuwaitFinder = kuwaitFinderUrl.trim() || (civilNumber.trim() ? RE.adapters.buildPaciCivilUrl(civilNumber.trim()) : '');
 
         return {
           id: editProp?.id || 'preview_temp',
@@ -180,10 +187,11 @@
           governorate,
           area,
           block: block.trim(),
+          avenue: avenue.trim(),
           street: street.trim(),
           plotNumber: plotNumber.trim(),
-          googleMapsUrl: googleMapsUrl.trim(),
-          kuwaitFinderUrl: kuwaitFinderUrl.trim(),
+          googleMapsUrl: resolvedGoogleMaps,
+          kuwaitFinderUrl: resolvedKuwaitFinder,
           civilNumber: civilNumber.trim(),
           lat,
           lng,
@@ -785,7 +793,7 @@
         };
 
         mRoot.querySelector('#mp-open-gm').onclick = () => {
-          global.open(RE.adapters.buildGoogleMapsUrl({ googleMapsUrl: gmIn.value.trim(), lat: modalLat, lng: modalLng, governorate, area, block, street }), '_blank', 'noopener');
+          global.open(RE.adapters.buildGoogleMapsUrl({ googleMapsUrl: gmIn.value.trim(), lat: modalLat, lng: modalLng, governorate, area, block, avenue, street }), '_blank', 'noopener');
         };
         mRoot.querySelector('#mp-open-kf').onclick = () => {
           global.open(RE.adapters.buildKuwaitFinderUrl({ kuwaitFinderUrl: kfIn.value.trim(), civilNumber: cvIn.value.trim(), lat: modalLat, lng: modalLng }), '_blank', 'noopener');
@@ -793,7 +801,7 @@
 
         mRoot.querySelector('#mp-cancel').onclick = closeModal;
         mRoot.querySelector('#mp-clear').onclick = () => {
-          lat = ''; lng = ''; googleMapsUrl = ''; kuwaitFinderUrl = ''; civilNumber = '';
+          lat = ''; lng = ''; googleMapsUrl = ''; kuwaitFinderUrl = civilNumber && /^\d{8}$/.test(civilNumber) ? RE.adapters.buildPaciCivilUrl(civilNumber) : '';
           markDirty();
           closeModal();
           renderGroup2();
@@ -801,23 +809,84 @@
         mRoot.querySelector('#mp-save').onclick = () => {
           const cv = cvIn.value.trim();
           if (cv && !/^\d{8}$/.test(cv)) {
-            return toast('الرقم المدني / الآلي يجب أن يتكون من 8 أرقام', 'warning');
+            return toast('الرقم الآلي يجب أن يتكون من 8 أرقام بالضبط', 'warning');
           }
           lat = latIn.value.trim();
           lng = lngIn.value.trim();
-          googleMapsUrl = gmIn.value.trim() || (lat && lng ? `https://www.google.com/maps?q=${lat},${lng}` : '');
-          kuwaitFinderUrl = kfIn.value.trim();
+          googleMapsUrl = (lat && lng ? RE.adapters.buildExactGoogleMapsUrl(lat, lng) : '') || gmIn.value.trim();
+          kuwaitFinderUrl = (cv ? RE.adapters.buildPaciCivilUrl(cv) : '') || kfIn.value.trim();
           civilNumber = cv;
           markDirty();
           closeModal();
-          toast('تم حفظ الموقع الجغرافي بنجاح', 'success');
+          toast('تم حفظ الموقع الجغرافي ورابط Google Maps الدقيق', 'success');
           renderGroup2();
         };
+      }
+
+      function getCivilStatusHtml() {
+        const clean = civilNumber.trim();
+        if (!clean) {
+          return '<span style="color:var(--text-muted);">أدخل 8 أرقام بالضبط لتوليد رابط كويت فايندر والاستعلام التلقائي عن العنوان والإحداثيات</span>';
+        }
+        if (!/^\d{8}$/.test(clean)) {
+          return `<span style="color:#dc2626;font-weight:700;">⚠ الرقم الآلي غير مكتمل (${clean.length}/8) — يجب أن يتكون من 8 أرقام بالضبط</span>`;
+        }
+        if (paciStatusMsg) {
+          const color = paciStatusKind === 'success' ? 'var(--status-success)' : paciStatusKind === 'error' ? '#b45309' : 'var(--brand-primary)';
+          return `<span style="color:${color};font-weight:700;">${esc(paciStatusMsg)}</span>`;
+        }
+        return '<span style="color:var(--status-success);font-weight:700;">✓ الرقم الآلي مكتمل (8 أرقام) وتم ربطه بكويت فايندر</span>';
+      }
+
+      async function handleCivilNumberComplete(cleanCivil) {
+        const kfUrl = RE.adapters.buildPaciCivilUrl(cleanCivil);
+        if (kfUrl) {
+          kuwaitFinderUrl = kfUrl;
+          const kfEl = container.querySelector('#pf-kfinder');
+          if (kfEl) kfEl.value = kfUrl;
+        }
+        paciStatusKind = 'info';
+        paciStatusMsg = '⏳ جاري التحقق من الرقم الآلي عبر PACI / كويت فايندر...';
+        const statusEl = container.querySelector('#pf-civil-status');
+        if (statusEl) statusEl.innerHTML = getCivilStatusHtml();
+
+        const res = await RE.adapters.lookupPaciCivilNumber(cleanCivil);
+        if (res.ok && res.data) {
+          const d = res.data;
+          if (d.governorate && RE.GOVERNORATES[d.governorate]) governorate = d.governorate;
+          if (d.area) {
+            area = d.area;
+            const autoGov = RE.getGovernorateByArea(d.area);
+            if (autoGov) governorate = autoGov;
+          }
+          if (d.block) block = String(d.block);
+          if (d.avenue) avenue = String(d.avenue);
+          if (d.street) street = String(d.street);
+          if (d.plotNumber) plotNumber = String(d.plotNumber);
+          if (d.lat && d.lng) {
+            lat = d.lat;
+            lng = d.lng;
+            googleMapsUrl = RE.adapters.buildExactGoogleMapsUrl(lat, lng);
+          }
+          if (d.kuwaitFinderUrl) kuwaitFinderUrl = d.kuwaitFinderUrl;
+          paciStatusKind = 'success';
+          paciStatusMsg = '✓ تم استخراج بيانات العنوان والإحداثيات ورابط Google Maps تلقائياً عبر PACI';
+          markDirty();
+          toast(paciStatusMsg, 'success');
+          renderGroup2();
+          return;
+        }
+
+        paciStatusKind = res.reason === 'network_error' ? 'error' : 'info';
+        paciStatusMsg = `✓ ${res.message}`;
+        const updatedStatusEl = container.querySelector('#pf-civil-status');
+        if (updatedStatusEl) updatedStatusEl.innerHTML = getCivilStatusHtml();
       }
 
       function renderGroup2() {
         const host = container.querySelector('#pf-group-2');
         const hasLocationSaved = Boolean(lat || lng || googleMapsUrl || kuwaitFinderUrl || civilNumber);
+        const exactGmaps = (lat && lng ? RE.adapters.buildExactGoogleMapsUrl(lat, lng) : '') || googleMapsUrl;
 
         host.innerHTML = `
           <div class="form-grid">
@@ -833,41 +902,68 @@
               <select id="pf-area" class="select">
                 ${renderAreaOptionsHtml()}
               </select>
-              <span class="field-hint">اختيار المنطقة يحدد المحافظة تلقائياً والعكس</span>
+              <span class="field-hint">اختيار المنطقة مباشرة يحدد المحافظة تلقائياً والعكس</span>
             </div>
             <div class="field col-4">
               <label>القطعة</label>
               <input id="pf-block" class="input" placeholder="مثال: 3" value="${esc(block)}" />
             </div>
-            <div class="field col-6">
+            <div class="field col-4">
+              <label>الجادة</label>
+              <input id="pf-avenue" class="input" placeholder="مثال: 5" value="${esc(avenue)}" />
+            </div>
+            <div class="field col-4">
               <label>الشارع</label>
               <input id="pf-street" class="input" placeholder="اسم أو رقم الشارع" value="${esc(street)}" />
             </div>
-            <div class="field col-6">
+            <div class="field col-4">
               <label>رقم العقار / القسيمة / المبنى</label>
               <input id="pf-plot" class="input" placeholder="مثال: 149" value="${esc(plotNumber)}" />
             </div>
           </div>
 
-          <!-- Geographic Map Box -->
-          <div class="pf-map-action-row">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <button type="button" id="btn-open-map-picker" class="btn ${hasLocationSaved ? 'btn-outline' : 'btn-primary'}">
-                ${icon('map')}
-                <span>${hasLocationSaved ? 'تعديل الموقع الجغرافي المحفوظ' : 'تحديد الموقع على الخريطة'}</span>
-              </button>
-              <div style="font-size:13px;color:var(--text-secondary);">
-                ${hasLocationSaved
-                  ? `<span class="badge badge-success">✓ تم حفظ الموقع</span> ${lat && lng ? `<span dir="ltr">(${esc(lat)}, ${esc(lng)})</span>` : ''} ${civilNumber ? `• رقم مدني: <strong>${esc(civilNumber)}</strong>` : ''}`
-                  : 'لم يتم تحديد نقطة على الخريطة بعد (اختياري)'}
+          <!-- الرقم الآلي (8 أرقام) و Kuwait Finder و Google Maps -->
+          <div class="pf-paci-panel">
+            <div class="pf-paci-header">
+              <strong>🆔 التكامل مع الرقم الآلي (8 أرقام) و Kuwait Finder و Google Maps</strong>
+              ${lat && lng ? `<span class="badge badge-success" dir="ltr">${esc(lat)}, ${esc(lng)}</span>` : ''}
+            </div>
+
+            <div class="form-grid" style="margin-top:10px;">
+              <div class="field col-4">
+                <label>الرقم الآلي (8 أرقام)</label>
+                <input id="pf-civil" class="input ${civilNumber && !/^\d{8}$/.test(civilNumber) ? 'input-invalid' : ''}" dir="ltr" inputmode="numeric" maxlength="8" placeholder="مثال: 12048592" value="${esc(civilNumber)}" />
+                <div id="pf-civil-status" style="font-size:11.5px;margin-top:4px;line-height:1.4;">${getCivilStatusHtml()}</div>
+              </div>
+
+              <div class="field col-4">
+                <label>رابط كويت فايندر أو الإحداثيات</label>
+                <input id="pf-kfinder" class="input" dir="ltr" placeholder="https://gis.paci.gov.kw/Search/... أو إحداثيات" value="${esc(kuwaitFinderUrl)}" />
+                <span class="field-hint">لصق رابط كويت فايندر أو الإحداثيات يولّد رابط Google Maps تلقائياً</span>
+              </div>
+
+              <div class="field col-4">
+                <label>رابط Google Maps الدقيق</label>
+                <input id="pf-gmaps" class="input" dir="ltr" placeholder="https://www.google.com/maps?q=LAT,LNG" value="${esc(exactGmaps)}" />
+                <span class="field-hint">يُعتمد تلقائياً في بطاقة العقار وPDF ورسائل الواتساب</span>
               </div>
             </div>
-            ${hasLocationSaved ? `
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a class="btn btn-ghost btn-sm" href="${esc(RE.adapters.buildGoogleMapsUrl({ googleMapsUrl, lat, lng, governorate, area, block, street }))}" target="_blank" rel="noopener">Google Maps ↗</a>
-                <a class="btn btn-ghost btn-sm" href="${esc(RE.adapters.buildKuwaitFinderUrl({ kuwaitFinderUrl, civilNumber, lat, lng }))}" target="_blank" rel="noopener">Kuwait Finder ↗</a>
+
+            <div class="pf-map-action-row" style="margin-top:12px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="btn-open-map-picker" class="btn ${hasLocationSaved ? 'btn-outline' : 'btn-primary'}">
+                  ${icon('map')}
+                  <span>${hasLocationSaved ? 'تعديل الموقع المحفوظ على الخريطة' : 'تحديد موقع العقار على الخريطة'}</span>
+                </button>
+                <button type="button" id="btn-query-kfinder" class="btn btn-accent">
+                  <span>🔍 استعلام في كويت فايندر</span>
+                </button>
               </div>
-            ` : ''}
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                ${exactGmaps ? `<a class="btn btn-outline btn-sm" href="${esc(exactGmaps)}" target="_blank" rel="noopener">📍 فتح Google Maps ↗</a>` : ''}
+                ${kuwaitFinderUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(kuwaitFinderUrl)}" target="_blank" rel="noopener">رابط كويت فايندر ↗</a>` : ''}
+              </div>
+            </div>
           </div>
 
           <!-- Photos & Videos (Optional) -->
@@ -924,8 +1020,74 @@
         };
 
         host.querySelector('#pf-block').oninput = (e) => { block = e.target.value; markDirty(); };
+        host.querySelector('#pf-avenue').oninput = (e) => { avenue = e.target.value; markDirty(); };
         host.querySelector('#pf-street').oninput = (e) => { street = e.target.value; markDirty(); };
         host.querySelector('#pf-plot').oninput = (e) => { plotNumber = e.target.value; markDirty(); };
+
+        const civilInputEl = host.querySelector('#pf-civil');
+        const civilStatusEl = host.querySelector('#pf-civil-status');
+        const kfinderEl = host.querySelector('#pf-kfinder');
+        const gmapsEl = host.querySelector('#pf-gmaps');
+
+        civilInputEl.oninput = () => {
+          civilNumber = civilInputEl.value.replace(/[^\d]/g, '').slice(0, 8);
+          if (civilInputEl.value !== civilNumber) civilInputEl.value = civilNumber;
+          const valid8 = /^\d{8}$/.test(civilNumber);
+          civilInputEl.classList.toggle('input-invalid', Boolean(civilNumber) && !valid8);
+          if (!valid8) {
+            paciStatusMsg = '';
+            civilStatusEl.innerHTML = getCivilStatusHtml();
+          }
+          markDirty();
+          if (valid8) {
+            handleCivilNumberComplete(civilNumber);
+          }
+        };
+
+        kfinderEl.addEventListener('change', () => {
+          kuwaitFinderUrl = kfinderEl.value.trim();
+          const coords = RE.adapters.parseCoordinates(kuwaitFinderUrl, kuwaitFinderUrl);
+          if (coords) {
+            lat = coords.lat;
+            lng = coords.lng;
+            googleMapsUrl = RE.adapters.buildExactGoogleMapsUrl(coords.lat, coords.lng);
+            gmapsEl.value = googleMapsUrl;
+            toast('✓ تم استخراج الإحداثيات وتوليد رابط Google Maps تلقائياً', 'success');
+            renderGroup2();
+            return;
+          }
+          markDirty();
+        });
+
+        gmapsEl.addEventListener('change', () => {
+          googleMapsUrl = gmapsEl.value.trim();
+          const coords = RE.adapters.parseCoordinates(googleMapsUrl, googleMapsUrl);
+          if (coords) {
+            lat = coords.lat;
+            lng = coords.lng;
+            googleMapsUrl = RE.adapters.buildExactGoogleMapsUrl(coords.lat, coords.lng);
+            toast(`✓ تم التقاط الإحداثيات (${coords.lat}, ${coords.lng})`, 'info');
+            renderGroup2();
+            return;
+          }
+          markDirty();
+        });
+
+        host.querySelector('#btn-query-kfinder').onclick = async () => {
+          const clean = civilNumber.trim();
+          if (clean && !/^\d{8}$/.test(clean)) {
+            civilInputEl.focus();
+            return toast('الرقم الآلي يجب أن يتكون من 8 أرقام بالضبط', 'warning');
+          }
+          const targetUrl = clean
+            ? RE.adapters.buildPaciCivilUrl(clean)
+            : (kuwaitFinderUrl.trim() || 'https://gis.paci.gov.kw/');
+          global.open(targetUrl, '_blank', 'noopener');
+          if (clean) {
+            await handleCivilNumberComplete(clean);
+          }
+        };
+
         host.querySelector('#btn-open-map-picker').onclick = openMapPickerModal;
 
         // Photo Gallery Logic
@@ -2154,6 +2316,10 @@
           // Essential address checks
           if (!governorate || !area) {
             return toast('يرجى تحديد المحافظة والمنطقة للعقار', 'warning');
+          }
+
+          if (civilNumber.trim() && !/^\d{8}$/.test(civilNumber.trim())) {
+            return toast('الرقم الآلي يجب أن يتكون من 8 أرقام بالضبط', 'warning');
           }
 
           // Custom type required fields

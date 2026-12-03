@@ -40,13 +40,13 @@
 
       function buildShareMessage() {
         const lines = [
-          `*${settings.companyName || 'شركة فيلا العقارية'}*`,
+          `*${settings.companyName || 'شركة فيلا لأعمال السمسرة العقارية'}*`,
           `🏠 *عرض عقار [${prop.code}] — ${prop.typeLabel}*`,
           `📍 *الموقع العام:* ${prop.governorate || 'الكويت'}${prop.area ? ` - ${prop.area}` : ''}`
         ];
 
         if (vis.showAddress) {
-          const addr = [prop.block ? `قطعة ${prop.block}` : '', prop.street || '', prop.plotNumber ? `رقم ${prop.plotNumber}` : ''].filter(Boolean).join(' • ');
+          const addr = [prop.block ? `قطعة ${prop.block}` : '', prop.avenue ? `جادة ${prop.avenue}` : '', prop.street || '', prop.plotNumber ? `رقم ${prop.plotNumber}` : '', prop.civilNumber ? `آلي ${prop.civilNumber}` : ''].filter(Boolean).join(' • ');
           if (addr) lines.push(`🧭 *العنوان التفصيلي:* ${addr}`);
         }
 

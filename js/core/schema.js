@@ -382,29 +382,31 @@
   };
 
   RE.DEFAULT_SETTINGS = {
-    companyName: 'شركة فيلا العقارية',
+    companyName: 'شركة فيلا لأعمال السمسرة العقارية',
     companyTagline: 'إدارة واستثمار وتسويق العقارات الفاخرة',
     logoDataUrl: '',
     currency: 'د.ك',
     phone: '+965 2244 8800',
     phone2: '+965 9988 7766',
     whatsapp: '96599887766',
-    email: 'info@nukhba-realestate.kw',
-    website: 'https://nukhba-realestate.kw',
-    address: 'الكويت - شرق - برج النخبة التجاري - الدور 14',
+    email: 'info@villa-realestate.kw',
+    website: 'https://villa-realestate.kw',
+    address: 'الكويت - شرق - برج فيلا التجاري',
     social: {
-      instagram: '@nukhba_realestate',
-      twitter: '@nukhba_kw',
-      snapchat: 'nukhba.kw',
-      linkedin: 'nukhba-realestate'
+      instagram: '@villa_realestate_kw',
+      twitter: '@villa_re_kw',
+      snapchat: 'villa.kw',
+      linkedin: 'villa-realestate-kw'
     },
     theme: 'light',
-    primaryColor: '#0f4c3a',
+    primaryColor: '#162d4c',
     accentColor: '#c59b43',
-    sidebarColor: '#0e1f1a',
+    sidebarColor: '#102138',
     requireLogin: true,
     expiryWarningDays: 14,
     integrations: {
+      paciApiKey: '',
+      paciApiEndpoint: '',
       geminiApiKey: '',
       whatsappBusinessToken: '',
       whatsappPhoneId: '',

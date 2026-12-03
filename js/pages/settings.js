@@ -584,6 +584,14 @@
                 <div class="card-header"><h3 class="card-title">مفاتيح الربط والتوسع (APIs)</h3></div>
                 <div class="card-body">
                   <div class="form-grid">
+                    <div class="field col-6">
+                      <label>مفتاح PACI API / Kuwait Finder (الرقم الآلي)</label>
+                      <input id="int-paci-key" type="password" class="input" dir="ltr" value="${esc(s.integrations?.paciApiKey || '')}" placeholder="مفتاح الهيئة العامة للمعلومات المدنية" />
+                    </div>
+                    <div class="field col-6">
+                      <label>رابط PACI GIS Endpoint (اختياري)</label>
+                      <input id="int-paci-url" class="input" dir="ltr" value="${esc(s.integrations?.paciApiEndpoint || '')}" placeholder="https://gis.paci.gov.kw/api/..." />
+                    </div>
                     <div class="field col-12">
                       <label>مفتاح Gemini AI (للبحث والتوصيات الذكية)</label>
                       <input id="int-gemini" type="password" class="input" dir="ltr" value="${esc(s.integrations?.geminiApiKey || '')}" placeholder="AIza..." />
@@ -637,6 +645,8 @@
             e.preventDefault();
             s.integrations = {
               ...s.integrations,
+              paciApiKey: body.querySelector('#int-paci-key').value.trim(),
+              paciApiEndpoint: body.querySelector('#int-paci-url').value.trim(),
               geminiApiKey: body.querySelector('#int-gemini').value.trim(),
               whatsappBusinessToken: body.querySelector('#int-wa-token').value.trim(),
               whatsappPhoneId: body.querySelector('#int-wa-id').value.trim(),

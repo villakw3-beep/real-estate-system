@@ -99,7 +99,7 @@
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
           if (q) {
-            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
+            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.avenue || ''} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -188,7 +188,7 @@
                     <div class="property-card-body">
                       <div class="property-price">${esc(RE.formatOfferPrice(p))}</div>
                       <h3 class="property-title">${esc(p.typeLabel)} — ${esc(p.area || 'بدون منطقة')}</h3>
-                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate || '—')} • قطعة ${esc(p.block || '-')}${p.plotNumber ? ` • رقم ${esc(p.plotNumber)}` : ''}${p.street ? ` • ${esc(p.street)}` : ''}</span></div>
+                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate || '—')} • قطعة ${esc(p.block || '-')}${p.avenue ? ` • جادة ${esc(p.avenue)}` : ''}${p.plotNumber ? ` • رقم ${esc(p.plotNumber)}` : ''}${p.street ? ` • ${esc(p.street)}` : ''}</span></div>
                       <div class="property-specs">
                         <span>📐 المساحة: <strong>${Number(p.size || p.specs?.unitArea || 0).toLocaleString()} م²</strong></span>
                         ${p.sitePosition ? `<span>📍 ${esc(p.sitePosition)}</span>` : ''}
