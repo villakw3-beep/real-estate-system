@@ -5,6 +5,7 @@
 
   const selectedIds = new Set();
   let viewMode = 'grid';
+  let activeScopeTab = 'available'; // available | all | drafts
   let filters = { q: '', typeId: '', governorate: '', status: '' };
 
   function openShareSelectedModal() {
@@ -73,9 +74,12 @@
       if (params.searchQuery !== undefined) {
         filters.q = params.searchQuery;
       }
+      if (params.tab) {
+        activeScopeTab = params.tab;
+      }
 
       const state = RE.storage.getState();
-      const { esc, formatPrice, icon, getStatusMeta, getPropertyMainPhotoUrl } = RE.ui;
+      const { esc, icon, getStatusMeta, getPropertyMainPhotoUrl } = RE.ui;
       const types = state.propertyTypes || [];
       const canCreate = RE.auth.can('properties.create');
       const canDelete = RE.auth.can('properties.delete');
@@ -84,11 +88,18 @@
       function getFiltered() {
         const q = filters.q.trim().toLowerCase();
         return (state.properties || []).filter((p) => {
+          if (activeScopeTab === 'drafts') {
+            if (!p.isDraft) return false;
+          } else if (activeScopeTab === 'available') {
+            if (!RE.isPropertyAvailable(p)) return false;
+          } else {
+            if (p.isDraft) return false;
+          }
           if (filters.typeId && p.typeId !== filters.typeId) return false;
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
           if (q) {
-            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.plotNumber || ''} ${p.avenue || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.sourceOfficeName || ''} ${p.sourceOfficePhone || ''} ${p.description}`.toLowerCase();
+            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -97,7 +108,18 @@
 
       function paint() {
         const list = getFiltered();
+        const allProps = state.properties || [];
+        const availableCount = allProps.filter((p) => RE.isPropertyAvailable(p)).length;
+        const savedCount = allProps.filter((p) => !p.isDraft).length;
+        const draftsCount = allProps.filter((p) => p.isDraft).length;
+
         container.innerHTML = `
+          <div class="tabs">
+            <button type="button" class="tab-btn ${activeScopeTab === 'available' ? 'active' : ''}" data-scope-tab="available">العقارات المتاحة (${availableCount})</button>
+            <button type="button" class="tab-btn ${activeScopeTab === 'all' ? 'active' : ''}" data-scope-tab="all">جميع العقارات المحفوظة (${savedCount})</button>
+            <button type="button" class="tab-btn ${activeScopeTab === 'drafts' ? 'active' : ''}" data-scope-tab="drafts">المسودات (${draftsCount})</button>
+          </div>
+
           <div class="toolbar">
             <div class="toolbar-filters">
               <input id="prop-filter-q" class="input" type="search" placeholder="بحث بالكود، المنطقة، الرقم المدني..." value="${esc(filters.q)}" style="min-width:220px;" />
@@ -156,7 +178,7 @@
                       </div>
                       <div class="property-thumb-bottom">
                         <span class="photo-count-pill">📷 ${count} صورة</span>
-                        ${canShare ? `
+                        ${canShare && !p.isDraft ? `
                           <label style="background:rgba(15,20,18,0.75);color:#fff;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;" onclick="event.stopPropagation()">
                             <input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${checked ? 'checked' : ''} /> تحديد
                           </label>
@@ -164,20 +186,21 @@
                       </div>
                     </div>
                     <div class="property-card-body">
-                      <div class="property-price">${formatPrice(p.price)}</div>
-                      <h3 class="property-title">${esc(p.typeLabel)} — ${esc(p.area)}</h3>
-                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate)} • قطعة ${esc(p.block || '-')}${p.plotNumber ? ` • قسيمة ${esc(p.plotNumber)}` : ''} • ${esc(p.street || '-')}</span></div>
+                      <div class="property-price">${esc(RE.formatOfferPrice(p))}</div>
+                      <h3 class="property-title">${esc(p.typeLabel)} — ${esc(p.area || 'بدون منطقة')}</h3>
+                      <div class="property-loc">${icon('map')} <span>${esc(p.governorate || '—')} • قطعة ${esc(p.block || '-')}${p.plotNumber ? ` • رقم ${esc(p.plotNumber)}` : ''}${p.street ? ` • ${esc(p.street)}` : ''}</span></div>
                       <div class="property-specs">
-                        <span>📐 المساحة: <strong>${Number(p.size || 0).toLocaleString()} م²</strong></span>
+                        <span>📐 المساحة: <strong>${Number(p.size || p.specs?.unitArea || 0).toLocaleString()} م²</strong></span>
                         ${p.sitePosition ? `<span>📍 ${esc(p.sitePosition)}</span>` : ''}
-                        ${p.sourceOfficeName ? `<span>🏢 ${esc(p.sourceOfficeName)}</span>` : ''}
                         ${p.civilNumber ? `<span>🆔 مدني: <strong>${esc(p.civilNumber)}</strong></span>` : ''}
                       </div>
                     </div>
                     <div class="property-card-actions">
-                      <div style="display:flex;gap:6px;">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         <button class="btn btn-outline btn-sm" data-view="${p.id}" title="التفاصيل">${icon('eye')} عرض</button>
-                        <button class="btn btn-accent btn-sm" data-pdf="${p.id}" title="تصدير A4 PDF">${icon('printer')} PDF</button>
+                        ${!p.isDraft && RE.share ? `<button class="btn btn-primary btn-sm" data-share-one="${p.id}" title="مشاركة">${icon('share')} مشاركة</button>` : ''}
+                        ${!p.isDraft ? `<button class="btn btn-accent btn-sm" data-pdf="${p.id}" title="تصدير A4 PDF">${icon('printer')} PDF</button>` : ''}
+                        ${p.isDraft && canCreate ? `<button class="btn btn-primary btn-sm" data-edit="${p.id}">استكمال المسودة</button>` : ''}
                       </div>
                       <div style="display:flex;gap:6px;">
                         ${canCreate ? `<button class="icon-btn" style="width:34px;height:34px;" data-edit="${p.id}" title="تعديل">${icon('edit')}</button>` : ''}
@@ -209,17 +232,18 @@
                       const st = getStatusMeta(p.status);
                       return `
                         <tr>
-                          ${canShare ? `<td><input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} /></td>` : ''}
+                          ${canShare ? `<td>${!p.isDraft ? `<input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} />` : ''}</td>` : ''}
                           <td><span class="code-chip">${esc(p.code)}</span></td>
                           <td><strong>${esc(p.typeLabel)}</strong></td>
-                          <td>${esc(p.governorate)} - ${esc(p.area)}</td>
-                          <td>${Number(p.size || 0).toLocaleString()} م²</td>
-                          <td><strong>${formatPrice(p.price)}</strong></td>
+                          <td>${esc(p.governorate || '—')} - ${esc(p.area || '—')}</td>
+                          <td>${Number(p.size || p.specs?.unitArea || 0).toLocaleString()} م²</td>
+                          <td><strong>${esc(RE.formatOfferPrice(p))}</strong></td>
                           <td><span class="badge ${st.badge}">${esc(st.label)}</span></td>
                           <td>
                             <div style="display:flex;gap:6px;">
                               <button class="btn btn-outline btn-sm" data-view="${p.id}">عرض</button>
-                              <button class="btn btn-accent btn-sm" data-pdf="${p.id}">PDF</button>
+                              ${!p.isDraft && RE.share ? `<button class="btn btn-primary btn-sm" data-share-one="${p.id}">مشاركة</button>` : ''}
+                              ${!p.isDraft ? `<button class="btn btn-accent btn-sm" data-pdf="${p.id}">PDF</button>` : ''}
                               ${canCreate ? `<button class="btn btn-ghost btn-sm" data-edit="${p.id}">تعديل</button>` : ''}
                               ${canDelete ? `<button class="btn btn-danger btn-sm" data-del="${p.id}">حذف</button>` : ''}
                             </div>
@@ -234,7 +258,14 @@
           `}
         `;
 
-        // Bind Filter Events
+        // Bind Scope Tabs & Filter Events
+        container.querySelectorAll('[data-scope-tab]').forEach((tabBtn) => {
+          tabBtn.onclick = () => {
+            activeScopeTab = tabBtn.dataset.scopeTab;
+            paint();
+          };
+        });
+
         const qInput = container.querySelector('#prop-filter-q');
         qInput.oninput = (e) => {
           filters.q = e.target.value;
@@ -274,6 +305,9 @@
 
         container.querySelectorAll('[data-view]').forEach((el) => {
           el.onclick = () => RE.ui.openPropertyDetailModal(el.dataset.view);
+        });
+        container.querySelectorAll('[data-share-one]').forEach((el) => {
+          el.onclick = () => RE.share && RE.share.openPropertyShareModal(el.dataset.shareOne);
         });
         container.querySelectorAll('[data-pdf]').forEach((el) => {
           el.onclick = () => RE.pdf.openPreviewModal(el.dataset.pdf);

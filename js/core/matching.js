@@ -39,7 +39,8 @@
       }
 
       // 3. Price Range (25 points)
-      const price = Number(property.price || 0);
+      const validPrice = RE.getValidOfferPrice(property);
+      const price = validPrice ? Number(validPrice) : 0;
       const minP = Number(request.minPrice || 0);
       const maxP = Number(request.maxPrice || 0);
 
@@ -113,8 +114,9 @@
       const includeUnavailable = Boolean(options.includeUnavailable);
       const props = RE.storage.getState().properties || [];
       const eligible = props.filter((p) => {
+        if (p.isDraft) return false;
         if (includeUnavailable) return true;
-        return p.status === 'available' || p.status === 'negotiating';
+        return RE.isPropertyAvailable(p);
       });
 
       const scored = eligible
@@ -148,9 +150,11 @@
       ];
       properties.forEach((p, idx) => {
         const mapLink = RE.adapters.buildGoogleMapsUrl(p);
+        const offerText = RE.formatOfferPrice(p);
+        const areaVal = Number(p.size || p.specs?.unitArea || 0);
         lines.push(
           `*${idx + 1}. [${p.code}] ${p.typeLabel} - ${p.area} (${p.governorate})*`,
-          `• المساحة: ${Number(p.size).toLocaleString()} م² | السعر: ${Number(p.price).toLocaleString()} ${currency}`,
+          `• المساحة: ${areaVal.toLocaleString()} م² | ${offerText}`,
           p.locationText ? `• الموقع: ${p.locationText}` : '',
           `• خريطة الموقع: ${mapLink}`,
           ''

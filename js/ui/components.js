@@ -63,8 +63,7 @@
   }
 
   function getPhotoUrl(mediaId) {
-    const rec = RE.storage.getMediaCached(mediaId);
-    return rec ? rec.dataUrl : '';
+    return RE.storage.getMediaUrl ? RE.storage.getMediaUrl(mediaId) : (RE.storage.getMediaCached(mediaId)?.dataUrl || '');
   }
 
   function getPropertyMainPhotoUrl(prop) {
@@ -207,11 +206,50 @@
   }
 
   function openPropertyDetailModal(propertyId, options = {}) {
-    const prop = RE.storage.getState().properties.find((p) => p.id === propertyId);
+    const state = RE.storage.getState();
+    const prop = state.properties.find((p) => p.id === propertyId);
     if (!prop) return toast('العقار غير موجود', 'danger');
-    const photos = getPropertyPhotosOrdered(prop);
-    const status = getStatusMeta(prop.status);
+    const allPhotos = getPropertyPhotosOrdered(prop);
+    const vis = options.visibility || {};
     const readonly = Boolean(options.readonly);
+
+    const photos = readonly && Array.isArray(vis.selectedPhotoIds)
+      ? allPhotos.filter((p) => vis.selectedPhotoIds.includes(p.id))
+      : (readonly && vis.showPhotos === false ? [] : allPhotos);
+
+    const videos = (prop.videos || [])
+      .map((id) => ({ id, url: getPhotoUrl(id), rec: RE.storage.getMediaCached(id) }))
+      .filter((x) => Boolean(x.url));
+
+    const status = getStatusMeta(prop.status);
+    const showPrice = !readonly || vis.showPrice !== false;
+    const showAddress = !readonly || vis.showAddress !== false;
+    const showSpecs = !readonly || vis.showSpecs !== false;
+    const showNotes = !readonly || vis.showNotes !== false;
+    const showMap = !readonly || vis.showMap !== false;
+
+    const types = state.propertyTypes || RE.DEFAULT_PROPERTY_TYPES;
+    const typeCfg = types.find((t) => t.id === prop.typeId) || {};
+    const specCells = RE.pdf && RE.pdf.getSpecsSummaryCells ? RE.pdf.getSpecsSummaryCells(prop) : [];
+    const calcRev = typeCfg.enableRevenue ? RE.calculatePropertyRevenue(prop) : null;
+    const bids = Array.isArray(prop.bidsHistory) ? prop.bidsHistory : [];
+
+    function formatSourceText() {
+      const src = prop.source || {};
+      if (src.type === 'direct') {
+        return `عقار مباشر — المسوق: ${src.marketerName || 'غير محدد'}${src.marketerPhone ? ` (${src.marketerPhone})` : ''}`;
+      }
+      if (src.type === 'indirect') {
+        return `عقار غير مباشر — المكتب: ${src.partnerName || 'غير محدد'} | المسؤول: ${src.contactName || '—'}${src.contactPhone ? ` (${src.contactPhone})` : ''}`;
+      }
+      if (src.type === 'broker') {
+        return `مسوق عقاري — ${src.externalBrokerName || 'غير محدد'}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
+      }
+      if (prop.sourceOfficeName || prop.sourceOfficePhone) {
+        return `${prop.sourceOfficeName || '—'}${prop.sourceOfficePhone ? ` (${prop.sourceOfficePhone})` : ''}`;
+      }
+      return 'غير محدد';
+    }
 
     const bodyHtml = `
       <div class="grid grid-2" style="align-items:start;">
@@ -227,43 +265,135 @@
               ${photos.map((p, i) => `<img src="${p.url}" data-idx="${i}" class="${i === 0 ? 'active' : ''}" alt="" />`).join('')}
             </div>
           ` : ''}
+
+          ${videos.length ? `
+            <div style="margin-top:12px;">
+              <div style="font-size:13px;font-weight:800;margin-bottom:6px;">🎥 الفيديو (${videos.length})</div>
+              <div class="pf-video-grid">
+                ${videos.map((v) => `
+                  <div class="pf-video-card">
+                    <video src="${v.url}" controls preload="metadata"></video>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <span class="code-chip">${esc(prop.code)}</span>
-            <span class="badge ${status.badge}">${esc(status.label)}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              ${prop.isDraft ? '<span class="badge badge-warning">مسودة</span>' : ''}
+              <span class="badge ${status.badge}">${esc(status.label)}</span>
+            </div>
           </div>
-          <h2 style="margin:0;font-size:20px;font-weight:800;">${esc(prop.typeLabel)} - ${esc(prop.area)}</h2>
-          <div style="font-size:22px;font-weight:800;color:var(--brand-primary);">${formatPrice(prop.price)}</div>
+
+          <h2 style="margin:0;font-size:20px;font-weight:800;">${esc(prop.typeLabel)} - ${esc(prop.area || 'الكويت')}</h2>
+          <div style="font-size:20px;font-weight:800;color:var(--brand-primary);">
+            ${showPrice ? esc(RE.formatOfferPrice(prop)) : 'السعر عند التواصل'}
+          </div>
 
           <div class="grid grid-2" style="gap:10px;background:var(--bg-surface-2);padding:12px;border-radius:12px;border:1px solid var(--border-color);font-size:13px;">
             <div><span style="color:var(--text-muted);">المحافظة:</span> <strong>${esc(prop.governorate || '—')}</strong></div>
             <div><span style="color:var(--text-muted);">المنطقة:</span> <strong>${esc(prop.area || '—')}</strong></div>
-            <div><span style="color:var(--text-muted);">القطعة:</span> <strong>${esc(prop.block || '—')}</strong></div>
-            ${prop.avenue ? `<div><span style="color:var(--text-muted);">الجادة:</span> <strong>${esc(prop.avenue)}</strong></div>` : ''}
-            <div><span style="color:var(--text-muted);">الشارع:</span> <strong>${esc(prop.street || '—')}</strong></div>
-            <div><span style="color:var(--text-muted);">رقم القسيمة / المنزل:</span> <strong>${esc(prop.plotNumber || '—')}</strong></div>
-            <div><span style="color:var(--text-muted);">المساحة:</span> <strong>${Number(prop.size || 0).toLocaleString()} م²</strong></div>
-            ${prop.sitePosition ? `<div><span style="color:var(--text-muted);">الموقع:</span> <strong>${esc(prop.sitePosition)}</strong></div>` : ''}
-            ${(prop.frontageLength || prop.depth || prop.setback) ? `<div><span style="color:var(--text-muted);">أبعاد الأرض:</span> <strong>${[prop.frontageLength ? `واجهة ${esc(prop.frontageLength)}م` : '', prop.depth ? `عمق ${esc(prop.depth)}م` : '', prop.setback ? `ارتداد ${esc(prop.setback)}م` : ''].filter(Boolean).join(' • ')}</strong></div>` : ''}
-            ${(prop.orientations && prop.orientations.length) ? `<div><span style="color:var(--text-muted);">واجهة الأرض:</span> <strong>${esc(prop.orientations.join('، '))}</strong></div>` : ''}
+            ${showAddress ? `
+              <div><span style="color:var(--text-muted);">القطعة:</span> <strong>${esc(prop.block || '—')}</strong></div>
+              <div><span style="color:var(--text-muted);">الشارع:</span> <strong>${esc(prop.street || '—')}</strong></div>
+              <div><span style="color:var(--text-muted);">رقم العقار / القسيمة:</span> <strong>${esc(prop.plotNumber || '—')}</strong></div>
+              ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم المدني:</span> <strong>${esc(prop.civilNumber)}</strong></div>` : ''}
+            ` : ''}
+            ${showSpecs ? specCells.map((c) => `
+              <div><span style="color:var(--text-muted);">${esc(c.label)}:</span> <strong>${esc(c.value)}</strong></div>
+            `).join('') : ''}
             <div><span style="color:var(--text-muted);">تاريخ الإدخال:</span> <strong>${formatDate(prop.createdAt)}</strong></div>
-            ${prop.expiryDate ? `<div><span style="color:var(--text-muted);">انتهاء العرض:</span> <strong>${formatDate(prop.expiryDate)}</strong></div>` : ''}
-            ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم الآلي / المدني:</span> <strong>${esc(prop.civilNumber)}</strong></div>` : ''}
           </div>
 
-          ${!readonly && (prop.sourceOfficeName || prop.sourceOfficePhone) ? `<div style="background:var(--bg-surface-2);padding:10px 12px;border-radius:10px;border:1px solid var(--border-color);font-size:13px;"><strong>🏢 المكتب المدرج:</strong> ${esc(prop.sourceOfficeName || '—')}${prop.sourceOfficePhone ? ` — <strong>📞</strong> <span dir="ltr">${esc(prop.sourceOfficePhone)}</span>` : ''}</div>` : ''}
-          ${prop.locationText ? `<div><strong>وصف الموقع:</strong> <span style="color:var(--text-secondary);">${esc(prop.locationText)}</span></div>` : ''}
-          ${prop.description ? `<div><strong>التفاصيل:</strong><p style="margin:4px 0 0;color:var(--text-secondary);white-space:pre-line;">${esc(prop.description)}</p></div>` : ''}
-          ${prop.notes && !readonly ? `<div style="background:var(--brand-accent-soft);padding:10px 12px;border-radius:10px;font-size:13px;"><strong>ملاحظات داخلية:</strong> ${esc(prop.notes)}</div>` : ''}
+          ${showSpecs && calcRev && (calcRev.actualMonthly > 0 || calcRev.expectedMonthly > 0) ? `
+            <div class="pf-roi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+              <div class="pf-roi-card">
+                <span class="pf-roi-lbl">الدخل الشهري / السنوي الفعلي</span>
+                <strong class="pf-roi-val">${formatPrice(calcRev.actualMonthly)} • (${formatPrice(calcRev.actualAnnual)})</strong>
+              </div>
+              <div class="pf-roi-card">
+                <span class="pf-roi-lbl">الدخل الشهري / السنوي المتوقع</span>
+                <strong class="pf-roi-val">${formatPrice(calcRev.expectedMonthly)} • (${formatPrice(calcRev.expectedAnnual)})</strong>
+              </div>
+              ${showPrice && calcRev.actualYield !== null ? `
+                <div class="pf-roi-card accent">
+                  <span class="pf-roi-lbl">العائد السنوي الفعلي</span>
+                  <strong class="pf-roi-val">${calcRev.actualYield}%</strong>
+                </div>
+              ` : ''}
+              ${showPrice && calcRev.expectedYield !== null ? `
+                <div class="pf-roi-card accent">
+                  <span class="pf-roi-lbl">العائد السنوي المتوقع</span>
+                  <strong class="pf-roi-val">${calcRev.expectedYield}%</strong>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          ${prop.status === 'sold' && prop.saleInfo && (prop.saleInfo.saleDate || prop.saleInfo.actualSalePrice || prop.saleInfo.infoSource) ? `
+            <div style="background:rgba(185,28,28,0.06);border:1px solid rgba(185,28,28,0.2);padding:10px 12px;border-radius:10px;font-size:13px;">
+              <strong>بيانات البيع الفعلي:</strong>
+              ${prop.saleInfo.saleDate ? ` التاريخ: ${esc(prop.saleInfo.saleDate)}` : ''}
+              ${prop.saleInfo.actualSalePrice ? ` • السعر الفعلي: ${formatPrice(prop.saleInfo.actualSalePrice)}` : ''}
+              ${!readonly && prop.saleInfo.infoSource ? ` • المصدر: ${esc(prop.saleInfo.infoSource)}` : ''}
+            </div>
+          ` : ''}
+
+          ${!readonly ? `
+            <!-- Bids History & Quick Add Bid (Internal / Staff Controlled) -->
+            <div style="background:var(--bg-surface-2);border:1px solid var(--border-color);padding:10px 12px;border-radius:10px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                <strong>سجل السومات (${bids.length})</strong>
+                ${!prop.isDraft && RE.auth.can('properties.create') ? `<button type="button" class="btn btn-outline btn-sm" id="detail-toggle-add-bid">+ إضافة / تحديث سوم</button>` : ''}
+              </div>
+              <div id="detail-add-bid-box" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">
+                <input id="detail-bid-amt" type="number" min="1" step="any" class="input" style="max-width:160px;" placeholder="قيمة السوم (د.ك)" />
+                <input id="detail-bid-date" type="date" class="input" style="max-width:150px;" value="${new Date().toISOString().slice(0, 10)}" />
+                <button type="button" id="detail-save-bid" class="btn btn-primary btn-sm">حفظ السوم</button>
+              </div>
+              ${bids.length ? bids.map((b) => `
+                <div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px dashed var(--border-color);font-size:12.5px;">
+                  <strong>${formatPrice(b.amount)}</strong>
+                  <span style="color:var(--text-secondary);">${esc(b.date || '—')} ${b.recordedBy ? `(${esc(b.recordedBy)})` : ''}</span>
+                </div>
+              `).join('') : '<div style="font-size:12px;color:var(--text-muted);">لا توجد سومات مسجلة بعد</div>'}
+            </div>
+
+            <!-- Internal-Only Source & Entry Audit (NEVER visible to Partners/Clients) -->
+            <div style="background:var(--brand-accent-soft);padding:10px 12px;border-radius:10px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+              <div><strong>🔒 مصدر العقار (داخلي):</strong> ${esc(formatSourceText())}</div>
+              ${prop.source?.notes ? `<div><strong>ملاحظات المصدر:</strong> ${esc(prop.source.notes)}</div>` : ''}
+              <div><strong>مدخل البيانات:</strong> ${esc(prop.enteredByName || '—')} ${prop.updatedByName ? `• آخر تعديل: ${esc(prop.updatedByName)} (${formatDate(prop.updatedAt)})` : ''}</div>
+            </div>
+          ` : ''}
+
+          ${showSpecs && prop.siteNotes ? `<div><strong>ملاحظات الموقع:</strong> <span style="color:var(--text-secondary);">${esc(prop.siteNotes)}</span></div>` : ''}
+          ${showNotes && prop.notes ? `<div><strong>ملاحظات إضافية:</strong> <span style="color:var(--text-secondary);white-space:pre-line;">${esc(prop.notes)}</span></div>` : ''}
+          ${prop.description && !prop.notes ? `<div><strong>التفاصيل:</strong><p style="margin:4px 0 0;color:var(--text-secondary);white-space:pre-line;">${esc(prop.description)}</p></div>` : ''}
         </div>
       </div>
 
-      <div style="margin-top:18px;">
-        <h4 style="margin:0 0 10px;font-size:15px;">الموقع الجغرافي على الخريطة</h4>
-        ${renderMapEmbed(prop)}
-      </div>
+      ${showMap && showAddress ? `
+        <div style="margin-top:18px;">
+          <h4 style="margin:0 0 10px;font-size:15px;">الموقع الجغرافي على الخريطة</h4>
+          ${renderMapEmbed(prop)}
+        </div>
+      ` : ''}
+
+      ${!readonly && prop.changeLog && prop.changeLog.length ? `
+        <div style="margin-top:16px;">
+          <h4 style="margin:0 0 8px;font-size:14px;">سجل التغييرات (${prop.changeLog.length})</h4>
+          <div class="pf-changelog-list">
+            ${prop.changeLog.slice(0, 6).map((c) => `
+              <div class="pf-changelog-item"><strong>${esc(c.userName)}</strong> (${formatDate(c.at)}): ${esc(c.summary)}</div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       ${(prop.attachments && prop.attachments.length && !readonly) ? `
         <div style="margin-top:18px;">
@@ -283,8 +413,9 @@
     const footerHtml = readonly
       ? `<button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>`
       : `
-        <button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} تصدير PDF (A4)</button>
-        ${RE.auth.can('properties.create') ? `<button type="button" class="btn btn-primary" id="detail-edit-btn">${icon('edit')} تعديل العقار</button>` : ''}
+        ${!prop.isDraft && RE.share ? `<button type="button" class="btn btn-primary" id="detail-share-btn">${icon('share')} مشاركة العقار</button>` : ''}
+        <button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} معاينة / تصدير PDF (A4)</button>
+        ${RE.auth.can('properties.create') ? `<button type="button" class="btn btn-outline" id="detail-edit-btn">${icon('edit')} ${prop.isDraft ? 'استكمال المسودة' : 'تعديل البيانات'}</button>` : ''}
         <button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>
       `;
 
@@ -309,7 +440,45 @@
       });
     }
 
+    const toggleBidBtn = modal.querySelector('#detail-toggle-add-bid');
+    const addBidBox = modal.querySelector('#detail-add-bid-box');
+    if (toggleBidBtn && addBidBox) {
+      toggleBidBtn.onclick = () => addBidBox.classList.toggle('hidden');
+      modal.querySelector('#detail-save-bid').onclick = () => {
+        const amt = Number(modal.querySelector('#detail-bid-amt').value);
+        const dt = modal.querySelector('#detail-bid-date').value || new Date().toISOString().slice(0, 10);
+        if (!amt || amt <= 0) return toast('أدخل قيمة سوم صالحة', 'warning');
+        const activeUser = RE.auth.getActiveUser();
+        prop.bidsHistory = Array.isArray(prop.bidsHistory) ? prop.bidsHistory : [];
+        prop.bidsHistory.unshift({
+          id: RE.storage.uid('bid'),
+          amount: amt,
+          date: dt,
+          recordedBy: activeUser?.name || 'موظف',
+          note: ''
+        });
+        prop.hasBid = true;
+        prop.changeLog = Array.isArray(prop.changeLog) ? prop.changeLog : [];
+        prop.changeLog.unshift({
+          id: RE.storage.uid('chg'),
+          at: new Date().toISOString(),
+          userId: activeUser?.id || '',
+          userName: activeUser?.name || 'موظف',
+          summary: `تسجيل سوم جديد بقيمة ${amt.toLocaleString()} ${state.settings?.currency || 'د.ك'}`
+        });
+        prop.updatedAt = new Date().toISOString();
+        prop.updatedByName = activeUser?.name || 'موظف';
+        RE.storage.commit();
+        toast('تم تسجيل السوم الجديد والاحتفاظ بالسومات السابقة', 'success');
+        openPropertyDetailModal(prop.id, options);
+      };
+    }
+
     modal.querySelector('#detail-close-btn').onclick = closeModal;
+    const shareBtn = modal.querySelector('#detail-share-btn');
+    if (shareBtn) {
+      shareBtn.onclick = () => RE.share.openPropertyShareModal(prop.id);
+    }
     const pdfBtn = modal.querySelector('#detail-pdf-btn');
     if (pdfBtn) {
       pdfBtn.onclick = () => RE.pdf.openPreviewModal(prop.id);
@@ -391,6 +560,7 @@
   RE.ui = {
     esc,
     formatPrice,
+    formatOfferPrice: (prop) => RE.formatOfferPrice(prop),
     formatDate,
     timeAgo,
     icon,

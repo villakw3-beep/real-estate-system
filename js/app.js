@@ -70,6 +70,7 @@
   let currentRoute = 'dashboard';
   let currentParams = {};
   let pendingRoute = 'dashboard';
+  let leaveGuard = null;
 
   function renderSidebar() {
     const nav = document.getElementById('sidebar-nav');
@@ -192,6 +193,14 @@
   }
 
   RE.router = {
+    setLeaveGuard(fn) {
+      leaveGuard = typeof fn === 'function' ? fn : null;
+    },
+
+    clearLeaveGuard() {
+      leaveGuard = null;
+    },
+
     showLogin(redirectRoute = 'dashboard') {
       pendingRoute = redirectRoute || 'dashboard';
       document.getElementById('app-shell').classList.add('hidden');
@@ -207,6 +216,13 @@
         this.showLogin(routeId || 'dashboard');
         return;
       }
+
+      if (leaveGuard && routeId !== currentRoute) {
+        try {
+          if (!leaveGuard()) return;
+        } catch (_) {}
+      }
+      leaveGuard = null;
 
       const navDef = RE.NAV_ITEMS.find((n) => n.id === routeId);
       if (navDef && !RE.auth.can(navDef.permission)) {

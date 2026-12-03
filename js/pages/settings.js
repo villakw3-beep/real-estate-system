@@ -288,20 +288,48 @@
 
         if (activeTab === 'types') {
           const types = state.propertyTypes || [];
+          state.sitePositionOptions = Array.isArray(state.sitePositionOptions) && state.sitePositionOptions.length
+            ? state.sitePositionOptions
+            : JSON.parse(JSON.stringify(RE.DEFAULT_SITE_POSITIONS));
+          const siteOpts = state.sitePositionOptions.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+
           body.innerHTML = `
-            <div class="grid grid-2" style="align-items:start;">
+            <div style="display:flex;flex-direction:column;gap:20px;">
+              <!-- Property Types Card -->
               <div class="card">
-                <div class="card-header"><h3 class="card-title">أنواع العقارات والبادئات الحالية</h3></div>
+                <div class="card-header">
+                  <h3 class="card-title">أنواع العقارات والبادئات الحالية</h3>
+                  <button type="button" id="st-open-type-builder" class="btn btn-primary btn-sm">+ إضافة نوع عقار جديد (إعداد متقدم)</button>
+                </div>
                 <div class="table-wrap">
                   <table class="data-table" style="min-width:100%;">
-                    <thead><tr><th>نوع العقار</th><th>البادئة</th><th>مثال الكود</th><th>الحالة</th></tr></thead>
+                    <thead>
+                      <tr>
+                        <th>الأيقونة</th>
+                        <th>نوع العقار</th>
+                        <th>البادئة</th>
+                        <th>مثال الكود</th>
+                        <th>خصائص الأرض</th>
+                        <th>الإيرادات والعائد</th>
+                        <th>الحالة</th>
+                        <th>إجراء</th>
+                      </tr>
+                    </thead>
                     <tbody>
                       ${types.map((t) => `
                         <tr>
-                          <td><strong>${esc(t.label)}</strong></td>
+                          <td><span style="display:inline-flex;color:var(--brand-primary);">${RE.getTypeIconSvg(t.icon)}</span></td>
+                          <td><strong>${esc(t.label)}</strong> ${t.isCustom ? '<span class="badge badge-accent" style="font-size:10.5px;">مخصص</span>' : ''}</td>
                           <td><span class="code-chip">${esc(t.prefix)}</span></td>
                           <td dir="ltr">${esc(RE.numbering.previewNextCode(t.id).code)}</td>
-                          <td><span class="badge ${t.active !== false ? 'badge-success' : 'badge-neutral'}">${t.active !== false ? 'مفعل' : 'معطل'}</span></td>
+                          <td>${t.showSiteProps !== false ? 'تظهر' : 'مخفية'}</td>
+                          <td>${t.enableRevenue ? 'مفعّلة' : 'غير مفعّلة'}</td>
+                          <td><span class="badge ${t.active !== false ? 'badge-success' : 'badge-neutral'}">${t.active !== false ? 'مفعّل' : 'معطّل'}</span></td>
+                          <td>
+                            ${t.isCustom
+                              ? `<button type="button" class="btn btn-outline btn-sm" data-toggle-type="${esc(t.id)}">${t.active !== false ? 'تعطيل' : 'تفعيل'}</button>`
+                              : '<span style="font-size:12px;color:var(--text-muted);">أساسي</span>'}
+                          </td>
                         </tr>
                       `).join('')}
                     </tbody>
@@ -309,41 +337,138 @@
                 </div>
               </div>
 
-              <form id="add-type-form" class="card">
-                <div class="card-header"><h3 class="card-title">إضافة نوع عقار جديد مستقبلاً</h3></div>
-                <div class="card-body">
-                  <div class="form-grid">
-                    <div class="field col-12">
-                      <label>اسم نوع العقار الجديد <span class="req">*</span></label>
-                      <input id="nt-label" class="input" placeholder="مثال: فيلا، شقة تمليك، مجمع تجاري" required />
-                    </div>
-                    <div class="field col-12">
-                      <label>رمز الترقيم (حرف أو حرفين بالإنجليزية) <span class="req">*</span></label>
-                      <input id="nt-prefix" class="input" dir="ltr" maxlength="3" placeholder="مثال: V أو AP" required />
-                      <span class="field-hint">سيتم توليد الأكواد تلقائياً مثل V-0001 بدون تكرار</span>
-                    </div>
+              <!-- Site Position Options Manager (Group 3) -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3 class="card-title">إدارة خيارات موقع العقار (المجموعة الثالثة)</h3>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">تعطيل الخيار يخفيه عن العقارات الجديدة فقط دون حذف أو تعديل بيانات العقارات السابقة.</div>
                   </div>
                 </div>
-                <div class="card-header" style="border-top:1px solid var(--border-color);border-bottom:none;justify-content:flex-end;">
-                  <button type="submit" class="btn btn-primary">+ إضافة النوع</button>
+                <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input id="sp-new-label" class="input" style="max-width:300px;" placeholder="أضف خيار موقع جديد (مثال: شارع وساحة)" />
+                    <button type="button" id="sp-add-btn" class="btn btn-primary btn-sm">+ إضافة خيار</button>
+                  </div>
+
+                  <div class="table-wrap">
+                    <table class="data-table" style="min-width:100%;">
+                      <thead>
+                        <tr>
+                          <th>الترتيب</th>
+                          <th>اسم الموقع</th>
+                          <th>الحالة</th>
+                          <th>تعديل / ترتيب / تعطيل</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${siteOpts.map((opt, idx) => `
+                          <tr>
+                            <td><span class="badge badge-neutral">${idx + 1}</span></td>
+                            <td><strong>${esc(opt.label)}</strong></td>
+                            <td><span class="badge ${opt.active !== false ? 'badge-success' : 'badge-neutral'}">${opt.active !== false ? 'مفعّل' : 'معطّل'}</span></td>
+                            <td>
+                              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm" data-sp-edit="${esc(opt.id)}">تعديل</button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-sp-up="${esc(opt.id)}" ${idx === 0 ? 'disabled' : ''}>▲</button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-sp-down="${esc(opt.id)}" ${idx === siteOpts.length - 1 ? 'disabled' : ''}>▼</button>
+                                <button type="button" class="btn ${opt.active !== false ? 'btn-danger' : 'btn-primary'} btn-sm" data-sp-toggle="${esc(opt.id)}">${opt.active !== false ? 'تعطيل' : 'تفعيل'}</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </form>
+              </div>
             </div>
           `;
 
-          body.querySelector('#add-type-form').onsubmit = (e) => {
-            e.preventDefault();
-            const label = body.querySelector('#nt-label').value.trim();
-            const prefix = body.querySelector('#nt-prefix').value.trim().toUpperCase().replace(/[^A-Z]/g, '');
-            if (!label || !prefix) return toast('يرجى إدخال الاسم والبادئة الإنجليزية بشكل صحيح', 'warning');
-            if (types.some((t) => t.prefix.toUpperCase() === prefix)) {
-              return toast('هذه البادئة مستخدمة لنوع آخر، اختر بادئة فريدة لمنع تكرار الأكواد', 'danger');
-            }
-            types.push({ id: `custom_${prefix.toLowerCase()}_${Date.now().toString(36)}`, label, prefix, active: true });
+          body.querySelector('#st-open-type-builder').onclick = () => {
+            RE.typeBuilder.openModal({ onSaved: () => paint() });
+          };
+
+          body.querySelectorAll('[data-toggle-type]').forEach((btn) => {
+            btn.onclick = () => {
+              const t = types.find((x) => x.id === btn.dataset.toggleType);
+              if (!t) return;
+              t.active = t.active === false;
+              RE.storage.commit();
+              toast(t.active ? `تم تفعيل نوع «${t.label}»` : `تم تعطيل نوع «${t.label}»`, 'info');
+              paint();
+            };
+          });
+
+          function normalizeSiteOrders() {
+            siteOpts.forEach((o, idx) => { o.order = idx + 1; });
+            state.sitePositionOptions = siteOpts;
             RE.storage.commit();
-            toast(`تم إضافة نوع "${label}" ببادئة ${prefix}`, 'success');
+          }
+
+          body.querySelector('#sp-add-btn').onclick = () => {
+            const input = body.querySelector('#sp-new-label');
+            const lbl = input.value.trim();
+            if (!lbl) return toast('أدخل اسم خيار الموقع أولاً', 'warning');
+            if (siteOpts.some((o) => o.label.trim() === lbl)) return toast('هذا الخيار موجود مسبقاً', 'warning');
+            siteOpts.push({
+              id: `sp_${Date.now().toString(36)}`,
+              label: lbl,
+              active: true,
+              order: siteOpts.length + 1
+            });
+            normalizeSiteOrders();
+            toast(`تمت إضافة خيار «${lbl}»`, 'success');
             paint();
           };
+
+          body.querySelectorAll('[data-sp-edit]').forEach((btn) => {
+            btn.onclick = () => {
+              const opt = siteOpts.find((o) => o.id === btn.dataset.spEdit);
+              if (!opt) return;
+              const next = global.prompt('تعديل اسم موقع العقار:', opt.label);
+              if (next === null) return;
+              const clean = next.trim();
+              if (!clean) return toast('لا يمكن ترك الاسم فارغاً', 'warning');
+              opt.label = clean;
+              normalizeSiteOrders();
+              toast('تم تحديث اسم الموقع', 'success');
+              paint();
+            };
+          });
+
+          body.querySelectorAll('[data-sp-up]').forEach((btn) => {
+            btn.onclick = () => {
+              const idx = siteOpts.findIndex((o) => o.id === btn.dataset.spUp);
+              if (idx <= 0) return;
+              const [moved] = siteOpts.splice(idx, 1);
+              siteOpts.splice(idx - 1, 0, moved);
+              normalizeSiteOrders();
+              paint();
+            };
+          });
+
+          body.querySelectorAll('[data-sp-down]').forEach((btn) => {
+            btn.onclick = () => {
+              const idx = siteOpts.findIndex((o) => o.id === btn.dataset.spDown);
+              if (idx < 0 || idx >= siteOpts.length - 1) return;
+              const [moved] = siteOpts.splice(idx, 1);
+              siteOpts.splice(idx + 1, 0, moved);
+              normalizeSiteOrders();
+              paint();
+            };
+          });
+
+          body.querySelectorAll('[data-sp-toggle]').forEach((btn) => {
+            btn.onclick = () => {
+              const opt = siteOpts.find((o) => o.id === btn.dataset.spToggle);
+              if (!opt) return;
+              opt.active = opt.active === false;
+              normalizeSiteOrders();
+              toast(opt.active ? `تم تفعيل «${opt.label}»` : `تم تعطيل «${opt.label}» دون حذف البيانات السابقة`, 'info');
+              paint();
+            };
+          });
         }
 
         if (activeTab === 'security') {

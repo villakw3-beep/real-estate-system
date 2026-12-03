@@ -2,27 +2,25 @@
   'use strict';
   const RE = (global.RE = global.RE || {});
 
-  RE.SCHEMA_VERSION = 1;
+  RE.SCHEMA_VERSION = 2;
 
   RE.DEFAULT_PROPERTY_TYPES = [
-    { id: 'land', label: 'أرض', prefix: 'L', active: true },
-    { id: 'house', label: 'بيت', prefix: 'H', active: true },
-    { id: 'building', label: 'عمارة', prefix: 'B', active: true },
-    { id: 'industrial', label: 'قسيمة صناعية', prefix: 'I', active: true },
-    { id: 'commercial', label: 'قسيمة تجارية', prefix: 'C', active: true },
-    { id: 'office', label: 'مكتب', prefix: 'O', active: true },
-    { id: 'warehouse', label: 'مخزن', prefix: 'W', active: true },
-    { id: 'chalet', label: 'شاليه', prefix: 'CH', active: true },
-    { id: 'farm', label: 'مزرعة', prefix: 'F', active: true }
+    { id: 'land', label: 'أرض', specTitle: 'أرض فضاء', prefix: 'L', icon: 'land', active: true, showSiteProps: true, showSpecs: true, enableRevenue: false, revenueMode: 'none' },
+    { id: 'house', label: 'بيت', specTitle: 'قسيمة سكنية', prefix: 'H', icon: 'house', active: true, showSiteProps: true, showSpecs: true, enableRevenue: false, revenueMode: 'none' },
+    { id: 'building', label: 'عمارة', specTitle: 'عمارة استثمارية', prefix: 'B', icon: 'building', active: true, showSiteProps: true, showSpecs: true, enableRevenue: true, revenueMode: 'multi_building' },
+    { id: 'complex', label: 'مجمع', specTitle: 'مجمع تجاري', prefix: 'M', icon: 'complex', active: true, showSiteProps: true, showSpecs: true, enableRevenue: true, revenueMode: 'multi_complex' },
+    { id: 'apartment', label: 'شقة', specTitle: 'شقة تمليك', prefix: 'AP', icon: 'apartment', active: true, showSiteProps: false, showSpecs: true, enableRevenue: true, revenueMode: 'simple' },
+    { id: 'shop', label: 'محل', specTitle: 'محل تجاري', prefix: 'SH', icon: 'shop', active: true, showSiteProps: false, showSpecs: true, enableRevenue: true, revenueMode: 'simple' },
+    { id: 'office', label: 'مكتب', specTitle: 'مكتب تجاري', prefix: 'O', icon: 'office', active: true, showSiteProps: false, showSpecs: true, enableRevenue: true, revenueMode: 'simple' }
   ];
 
   RE.PROPERTY_STATUSES = [
-    { id: 'available', label: 'متاح', badge: 'badge-success' },
-    { id: 'negotiating', label: 'قيد التفاوض', badge: 'badge-warning' },
-    { id: 'reserved', label: 'محجوز', badge: 'badge-info' },
-    { id: 'sold', label: 'مباع', badge: 'badge-danger' },
-    { id: 'rented', label: 'مؤجر', badge: 'badge-primary' },
-    { id: 'expired', label: 'منتهي العرض', badge: 'badge-neutral' }
+    { id: 'available', label: 'متاح', badge: 'badge-success', isAvailable: true },
+    { id: 'negotiating', label: 'قيد التفاوض', badge: 'badge-warning', isAvailable: true },
+    { id: 'sold', label: 'تم البيع', badge: 'badge-danger', isAvailable: false },
+    { id: 'rented', label: 'تم التأجير', badge: 'badge-primary', isAvailable: false },
+    { id: 'withdrawn', label: 'مسحوب', badge: 'badge-neutral', isAvailable: false },
+    { id: 'stopped', label: 'متوقف', badge: 'badge-neutral', isAvailable: false }
   ];
 
   RE.GOVERNORATES = {
@@ -34,19 +32,73 @@
     'مبارك الكبير': ['مبارك الكبير', 'القرين', 'العدان', 'القصور', 'صباح السالم', 'المسيلة', 'أبو فطيرة', 'الفنيطيس', 'المسايل']
   };
 
-  RE.SITE_POSITIONS = [
-    'شارع واحد',
-    'زاوية شارعين',
-    'شارع وسكة جانبية',
-    'شارع وسكة خلفية',
-    'زاوية محول',
-    'شارع وساحة',
-    'ثلاث واجهات',
-    'ثلاث شوارع',
-    'بطن وظهر'
+  RE.DEFAULT_SITE_POSITIONS = [
+    { id: 'sp_1', label: 'شارع واحد', active: true, order: 1 },
+    { id: 'sp_2', label: 'زاوية', active: true, order: 2 },
+    { id: 'sp_3', label: 'رأس', active: true, order: 3 },
+    { id: 'sp_4', label: 'بطن وظهر', active: true, order: 4 },
+    { id: 'sp_5', label: 'أخرى', active: true, order: 5 }
   ];
 
-  RE.LAND_ORIENTATIONS = ['غربية', 'جنوبية', 'شمالية', 'شرقية'];
+  RE.OFFER_MODES = [
+    { id: 'limit', label: 'حد', requiresAmount: true, amountLabel: 'مبلغ الحد (د.ك)' },
+    { id: 'bid', label: 'على السوم', requiresAmount: false, amountLabel: '' },
+    { id: 'final', label: 'نهائي', requiresAmount: true, amountLabel: 'السعر النهائي (د.ك)' },
+    { id: 'review', label: 'مراجعة', requiresAmount: false, amountLabel: '' }
+  ];
+
+  RE.HOUSE_FLOORS = ['دور أرضي', 'دورين', 'دورين وربع', 'دورين ونصف', 'ثلاثة أدوار', 'ثلاثة أدوار وربع', 'أخرى'];
+  RE.BUILDING_CONDITIONS = ['جديد', 'مجدد', 'بحالة جيدة', 'يحتاج ترميم', 'صالح للهدم'];
+  RE.HOUSING_SYSTEMS = ['سكن عائلة واحدة', 'أدوار منفصلة', 'شقق', 'مختلط'];
+  RE.COMPLEX_TYPES = ['مجمع محلات', 'مجمع مكاتب', 'مجمع مختلط'];
+  RE.APARTMENT_CONDITIONS = ['جديدة', 'مستعملة', 'مجددة'];
+  RE.RENTAL_STATUSES = [
+    { id: 'rented', label: 'مؤجر' },
+    { id: 'vacant', label: 'شاغر' }
+  ];
+  RE.PROPERTY_SOURCE_TYPES = [
+    { id: 'direct', label: 'عقار مباشر' },
+    { id: 'indirect', label: 'عقار غير مباشر' },
+    { id: 'broker', label: 'مسوق عقاري' }
+  ];
+
+  RE.CUSTOM_TYPE_ICONS = [
+    { id: 'land', label: 'أرض', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="3 17 9 7 15 13 21 5 21 19 3 19z"/></svg>' },
+    { id: 'house', label: 'بيت', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
+    { id: 'building', label: 'عمارة', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 21h16M6 21V5l6-2 6 2v16M9 8h2M13 8h2M9 12h2M13 12h2M9 16h2M13 16h2"/></svg>' },
+    { id: 'complex', label: 'مجمع', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 21h20M4 21V9l5-2v14M9 21V4l6 2v15M15 21v-9l5 2v7"/><path d="M11 9h2M11 13h2M6 12h1M6 15h1M17 15h1"/></svg>' },
+    { id: 'apartment', label: 'شقة', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v8M9 16h6"/></svg>' },
+    { id: 'shop', label: 'محل', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l1.5-5h15L21 9M3 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0M5 11v9h14v-9M9 20v-5h6v5"/></svg>' },
+    { id: 'office', label: 'مكتب', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg>' },
+    { id: 'warehouse', label: 'مخزن', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21V8l9-5 9 5v13H3z"/><path d="M7 21v-8h10v8M10 17h4"/></svg>' },
+    { id: 'farm', label: 'مزرعة', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22v-9M12 13c0-4 3-7 7-7 0 4-3 7-7 7zM12 13c0-4-3-7-7-7 0 4 3 7 7 7z"/><path d="M3 22h18"/></svg>' },
+    { id: 'chalet', label: 'شاليه', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 14l9-9 9 9"/><path d="M6 12v6h12v-6M2 20c2-1 4-1 6 0s4 1 6 0 4-1 6 0"/></svg>' },
+    { id: 'tower', label: 'برج', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 21V5l4-3 4 3v16M5 21h14M10 9h4M10 13h4M10 17h4"/></svg>' },
+    { id: 'factory', label: 'صناعي', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21V11l6 4v-4l6 4v-4l6 4v6H3z"/><path d="M17 9V4h3v7"/></svg>' },
+    { id: 'key', label: 'تمليك', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3M18 5l2.5 2.5"/></svg>' },
+    { id: 'star', label: 'مميز', svg: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' }
+  ];
+
+  RE.REUSABLE_SPEC_FIELDS = [
+    { key: 'floorsCount', label: 'عدد الأدوار', type: 'text', required: false },
+    { key: 'hasBasement', label: 'وجود سرداب', type: 'boolean', required: false },
+    { key: 'hasElevator', label: 'وجود مصعد', type: 'boolean', required: false },
+    { key: 'elevatorsCount', label: 'عدد المصاعد', type: 'number', required: false },
+    { key: 'buildingAge', label: 'عمر المبنى (بالسنوات)', type: 'number', required: false },
+    { key: 'builtArea', label: 'مساحة البناء (م²)', type: 'number', required: false },
+    { key: 'unitArea', label: 'المساحة (م²)', type: 'number', required: false },
+    { key: 'parkingCount', label: 'عدد مواقف السيارات', type: 'number', required: false },
+    { key: 'buildingCondition', label: 'حالة المبنى', type: 'select', options: RE.BUILDING_CONDITIONS, required: false },
+    { key: 'housingSystem', label: 'نظام السكن', type: 'select', options: RE.HOUSING_SYSTEMS, required: false },
+    { key: 'complexType', label: 'نوع المجمع', type: 'select', options: RE.COMPLEX_TYPES, required: false },
+    { key: 'floorNumber', label: 'رقم الدور', type: 'text', required: false },
+    { key: 'unitNumber', label: 'رقم الوحدة', type: 'text', required: false },
+    { key: 'bedrooms', label: 'عدد غرف النوم', type: 'number', required: false },
+    { key: 'livingRooms', label: 'عدد الصالات', type: 'number', required: false },
+    { key: 'bathrooms', label: 'عدد الحمامات', type: 'number', required: false },
+    { key: 'activityType', label: 'نوع النشاط التجاري الحالي', type: 'text', required: false },
+    { key: 'rentalStatus', label: 'حالة التأجير', type: 'select', options: ['مؤجر', 'شاغر'], required: false }
+  ];
 
   RE.AREA_COORDS = {
     // العاصمة
@@ -131,6 +183,150 @@
     return RE.AREA_COORDS[area] || RE.AREA_COORDS[gov] || { lat: 29.3759, lng: 47.9774 };
   };
 
+  RE.getGovernorateByArea = function (areaName) {
+    const clean = String(areaName || '').trim();
+    if (!clean) return '';
+    for (const [gov, areas] of Object.entries(RE.GOVERNORATES)) {
+      if (areas.includes(clean)) return gov;
+    }
+    return '';
+  };
+
+  RE.getTypeIconSvg = function (iconId) {
+    const found = RE.CUSTOM_TYPE_ICONS.find((i) => i.id === iconId);
+    return found ? found.svg : RE.CUSTOM_TYPE_ICONS[2].svg;
+  };
+
+  RE.isPropertyAvailable = function (prop) {
+    if (!prop || prop.isDraft) return false;
+    return prop.status === 'available' || prop.status === 'negotiating';
+  };
+
+  RE.getValidOfferPrice = function (prop) {
+    if (!prop) return null;
+    if (prop.offerMode === 'limit' || prop.offerMode === 'final') {
+      const val = Number(prop.offerAmount ?? prop.price);
+      return Number.isFinite(val) && val > 0 ? val : null;
+    }
+    if (!prop.offerMode) {
+      const legacy = Number(prop.price);
+      return Number.isFinite(legacy) && legacy > 0 ? legacy : null;
+    }
+    return null;
+  };
+
+  RE.formatOfferPrice = function (prop) {
+    if (!prop) return '—';
+    const cur = (RE.storage && RE.storage.getState().settings?.currency) || 'د.ك';
+    const mode = prop.offerMode;
+    const validPrice = RE.getValidOfferPrice(prop);
+    if (mode === 'bid') return 'على السوم';
+    if (mode === 'review') return 'مراجعة';
+    if (mode === 'limit') {
+      return validPrice ? `حد: ${validPrice.toLocaleString('en-US')} ${cur}` : 'حد (غير محدد)';
+    }
+    if (mode === 'final') {
+      return validPrice ? `نهائي: ${validPrice.toLocaleString('en-US')} ${cur}` : 'نهائي (غير محدد)';
+    }
+    return validPrice ? `${validPrice.toLocaleString('en-US')} ${cur}` : 'غير محدد';
+  };
+
+  RE.calculatePropertyRevenue = function (prop) {
+    const empty = {
+      actualMonthly: 0,
+      actualAnnual: 0,
+      expectedMonthly: 0,
+      expectedAnnual: 0,
+      actualYield: null,
+      expectedYield: null,
+      hasValidPrice: false,
+      priceUsed: null
+    };
+    if (!prop) return empty;
+    const rev = prop.revenue || {};
+    const specs = prop.specs || {};
+    const types = (RE.storage && RE.storage.getState().propertyTypes) || RE.DEFAULT_PROPERTY_TYPES;
+    const typeCfg = types.find((t) => t.id === prop.typeId) || RE.DEFAULT_PROPERTY_TYPES.find((t) => t.id === prop.typeId);
+    const revMode = typeCfg?.revenueMode || (prop.typeId === 'building' ? 'multi_building' : prop.typeId === 'complex' ? 'multi_complex' : (prop.typeId === 'apartment' || prop.typeId === 'shop' || prop.typeId === 'office') ? 'simple' : 'none');
+
+    let actualMonthly = 0;
+    let expectedMonthly = 0;
+
+    if (revMode === 'multi_building' || revMode === 'multi_complex' || revMode === 'multi_unit') {
+      if (rev.mode === 'detailed') {
+        const detailed = rev.detailed || {};
+        if (revMode !== 'multi_complex') {
+          (detailed.apartments || []).forEach((row) => {
+            const count = Math.max(0, Number(row.count) || 0);
+            if (row.rentalStatus === 'rented') {
+              const rent = Math.max(0, Number(row.actualRent) || 0);
+              actualMonthly += count * rent;
+              expectedMonthly += count * rent;
+            } else {
+              const expRent = Math.max(0, Number(row.expectedRent) || 0);
+              expectedMonthly += count * expRent;
+            }
+          });
+        }
+        (detailed.shops || []).forEach((row) => {
+          if (row.rentalStatus === 'rented') {
+            const rent = Math.max(0, Number(row.actualRent) || 0);
+            actualMonthly += rent;
+            expectedMonthly += rent;
+          } else {
+            expectedMonthly += Math.max(0, Number(row.expectedRent) || 0);
+          }
+        });
+        (detailed.offices || []).forEach((row) => {
+          if (row.rentalStatus === 'rented') {
+            const rent = Math.max(0, Number(row.actualRent) || 0);
+            actualMonthly += rent;
+            expectedMonthly += rent;
+          } else {
+            expectedMonthly += Math.max(0, Number(row.expectedRent) || 0);
+          }
+        });
+        if (specs.hasBasement === 'yes' && detailed.basement) {
+          if (detailed.basement.rentalStatus === 'rented') {
+            const rent = Math.max(0, Number(detailed.basement.actualRent) || 0);
+            actualMonthly += rent;
+            expectedMonthly += rent;
+          } else if (detailed.basement.rentalStatus === 'vacant') {
+            expectedMonthly += Math.max(0, Number(detailed.basement.expectedRent) || 0);
+          }
+        }
+      } else {
+        actualMonthly = Math.max(0, Number(rev.totalActualMonthly) || 0);
+        expectedMonthly = Math.max(0, Number(rev.totalExpectedMonthly) || 0);
+      }
+    } else if (revMode === 'simple') {
+      const rentalStatus = specs.rentalStatus || rev.rentalStatus || 'vacant';
+      if (rentalStatus === 'rented') {
+        actualMonthly = Math.max(0, Number(rev.actualRent) || 0);
+        expectedMonthly = actualMonthly;
+      } else {
+        actualMonthly = 0;
+        expectedMonthly = Math.max(0, Number(rev.expectedRent) || 0);
+      }
+    }
+
+    const actualAnnual = actualMonthly * 12;
+    const expectedAnnual = expectedMonthly * 12;
+    const priceUsed = RE.getValidOfferPrice(prop);
+    const hasValidPrice = Boolean(priceUsed && priceUsed > 0);
+
+    return {
+      actualMonthly,
+      actualAnnual,
+      expectedMonthly,
+      expectedAnnual,
+      actualYield: hasValidPrice ? Number(((actualAnnual / priceUsed) * 100).toFixed(2)) : null,
+      expectedYield: hasValidPrice ? Number(((expectedAnnual / priceUsed) * 100).toFixed(2)) : null,
+      hasValidPrice,
+      priceUsed
+    };
+  };
+
   RE.PARTNER_RESPONSE_STATUSES = [
     { id: 'pending', label: 'بانتظار الرد', badge: 'badge-neutral' },
     { id: 'interested', label: 'مهتم', badge: 'badge-success' },
@@ -150,6 +346,7 @@
     { id: 'reports.view', label: 'عرض التقارير والإحصائيات' },
     { id: 'notifications.view', label: 'إدارة الإشعارات' },
     { id: 'users.manage', label: 'إدارة المستخدمين والصلاحيات' },
+    { id: 'property_types.manage', label: 'إدارة أنواع العقارات وموقع العقار' },
     { id: 'settings.manage', label: 'تعديل الإعدادات والهوية' }
   ];
 
@@ -185,7 +382,7 @@
   };
 
   RE.DEFAULT_SETTINGS = {
-    companyName: 'دار النخبة العقارية',
+    companyName: 'شركة فيلا العقارية',
     companyTagline: 'إدارة واستثمار وتسويق العقارات الفاخرة',
     logoDataUrl: '',
     currency: 'د.ك',

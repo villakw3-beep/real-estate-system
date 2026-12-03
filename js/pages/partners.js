@@ -16,6 +16,9 @@
       }
 
       function openPartnerFormModal(editPartner = null) {
+        const extraContacts = editPartner && Array.isArray(editPartner.contacts)
+          ? editPartner.contacts.slice(1).map((c) => ({ ...c }))
+          : [];
         const modal = openModal({
           title: editPartner ? `تعديل مكتب: ${esc(editPartner.officeName)}` : 'إضافة مكتب متعاون جديد',
           size: 'modal-sm',
@@ -26,7 +29,7 @@
                 <input id="po-office" class="input" value="${esc(editPartner?.officeName || '')}" required />
               </div>
               <div class="field col-6">
-                <label>اسم المسؤول <span class="req">*</span></label>
+                <label>اسم المسؤول الرئيسي <span class="req">*</span></label>
                 <input id="po-manager" class="input" value="${esc(editPartner?.managerName || '')}" required />
               </div>
               <div class="field col-6">
@@ -46,6 +49,15 @@
                 <input id="po-email" type="email" class="input" dir="ltr" value="${esc(editPartner?.email || '')}" />
               </div>
               <div class="field col-12">
+                <label>مسؤولون إضافيون لدى المكتب (اختياري)</label>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                  <input id="po-ec-name" class="input" placeholder="الاسم" />
+                  <input id="po-ec-phone" class="input" dir="ltr" placeholder="الهاتف" />
+                  <button type="button" id="po-ec-add" class="btn btn-outline btn-sm">+</button>
+                </div>
+                <div id="po-ec-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              </div>
+              <div class="field col-12">
                 <label>الملاحظات</label>
                 <textarea id="po-notes" class="textarea" style="min-height:70px;">${esc(editPartner?.notes || '')}</textarea>
               </div>
@@ -57,6 +69,29 @@
           `
         });
 
+        function renderExtraContacts() {
+          const el = modal.querySelector('#po-ec-list');
+          el.innerHTML = extraContacts.map((c, idx) => `
+            <span class="badge badge-neutral" style="padding:5px 8px;">
+              ${esc(c.name)} (<span dir="ltr">${esc(c.phone)}</span>)
+              <button type="button" data-del-ec="${idx}" style="background:none;border:none;color:var(--status-danger);cursor:pointer;font-weight:800;margin-right:4px;">✕</button>
+            </span>
+          `).join('');
+          el.querySelectorAll('[data-del-ec]').forEach((b) => {
+            b.onclick = () => { extraContacts.splice(Number(b.dataset.delEc), 1); renderExtraContacts(); };
+          });
+        }
+        renderExtraContacts();
+        modal.querySelector('#po-ec-add').onclick = () => {
+          const n = modal.querySelector('#po-ec-name').value.trim();
+          const ph = modal.querySelector('#po-ec-phone').value.trim();
+          if (!n || !ph) return toast('أدخل اسم المسؤول وهاتفه', 'warning');
+          extraContacts.push({ id: RE.storage.uid('pcon'), name: n, phone: ph, jobTitle: '' });
+          modal.querySelector('#po-ec-name').value = '';
+          modal.querySelector('#po-ec-phone').value = '';
+          renderExtraContacts();
+        };
+
         modal.querySelector('#po-cancel').onclick = closeModal;
         modal.querySelector('#po-save').onclick = () => {
           const officeName = modal.querySelector('#po-office').value.trim();
@@ -65,14 +100,20 @@
           if (!officeName || !managerName || !phone) {
             return toast('يرجى إدخال اسم المكتب والمسؤول ورقم الهاتف', 'warning');
           }
+          const jobTitle = modal.querySelector('#po-job').value.trim();
+          const contacts = [
+            { id: (editPartner?.contacts?.[0]?.id) || RE.storage.uid('pcon'), name: managerName, phone, jobTitle },
+            ...extraContacts
+          ];
           const payload = {
             officeName,
             managerName,
-            jobTitle: modal.querySelector('#po-job').value.trim(),
+            jobTitle,
             phone,
             whatsapp: modal.querySelector('#po-wa').value.trim() || phone,
             email: modal.querySelector('#po-email').value.trim(),
-            notes: modal.querySelector('#po-notes').value.trim()
+            notes: modal.querySelector('#po-notes').value.trim(),
+            contacts
           };
           if (editPartner) {
             Object.assign(editPartner, payload);
@@ -93,7 +134,7 @@
 
       function openCreateShareModal(preselectPartnerId = '') {
         const partners = state.partners || [];
-        const props = state.properties || [];
+        const props = (state.properties || []).filter((p) => !p.isDraft);
         if (!partners.length) return toast('أضف مكتباً متعاوناً أولاً', 'warning');
         if (!props.length) return toast('أضف عقاراً واحداً على الأقل للمشاركة', 'warning');
 

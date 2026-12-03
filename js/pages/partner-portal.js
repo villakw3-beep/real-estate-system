@@ -27,7 +27,8 @@
       const partner = (state.partners || []).find((p) => p.id === shareLink.partnerId);
       const sharedProps = (shareLink.propertyIds || [])
         .map((id) => state.properties.find((p) => p.id === id))
-        .filter(Boolean);
+        .filter((p) => p && !p.isDraft);
+      const vis = shareLink.visibility || {};
 
       const logoHtml = settings.logoDataUrl
         ? `<img src="${settings.logoDataUrl}" style="width:100%;height:100%;object-fit:cover;" alt="" />`
@@ -82,16 +83,16 @@
                     <div class="card-body" style="flex:1;display:flex;flex-direction:column;gap:10px;">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                         <h3 style="margin:0;font-size:17px;font-weight:800;">${esc(prop.typeLabel)} — ${esc(prop.area)}</h3>
-                        <span style="font-size:18px;font-weight:800;color:var(--brand-primary);">${formatPrice(prop.price)}</span>
+                        <span style="font-size:18px;font-weight:800;color:var(--brand-primary);">${vis.showPrice === false ? 'السعر عند التواصل' : esc(RE.formatOfferPrice(prop))}</span>
                       </div>
                       <div style="font-size:13px;color:var(--text-secondary);">
-                        ${esc(prop.governorate)} • قطعة ${esc(prop.block || '-')} • المساحة: <strong>${Number(prop.size || 0).toLocaleString()} م²</strong>
+                        ${esc(prop.governorate)} • قطعة ${esc(prop.block || '-')} • المساحة: <strong>${Number(prop.size || prop.specs?.unitArea || 0).toLocaleString()} م²</strong>
                       </div>
-                      <p style="margin:0;font-size:13.5px;color:var(--text-secondary);">${esc(prop.description || '')}</p>
+                      ${vis.showNotes !== false && (prop.notes || prop.description) ? `<p style="margin:0;font-size:13.5px;color:var(--text-secondary);">${esc(prop.notes || prop.description || '')}</p>` : ''}
 
                       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
                         <button class="btn btn-outline btn-sm" data-portal-view="${prop.id}">${icon('eye')} التفاصيل والصور والخريطة</button>
-                        <a class="btn btn-outline btn-sm" href="${esc(RE.adapters.buildGoogleMapsUrl(prop))}" target="_blank" rel="noopener">Google Maps</a>
+                        ${vis.showMap !== false && vis.showAddress !== false ? `<a class="btn btn-outline btn-sm" href="${esc(RE.adapters.buildGoogleMapsUrl(prop))}" target="_blank" rel="noopener">Google Maps</a>` : ''}
                       </div>
 
                       <!-- Partner Response Controls -->
@@ -115,7 +116,7 @@
         container.querySelector('#portal-exit-btn').onclick = () => RE.router.exitPartnerPortal();
 
         container.querySelectorAll('[data-portal-view]').forEach((el) => {
-          el.onclick = () => openPropertyDetailModal(el.dataset.portalView, { readonly: true });
+          el.onclick = () => openPropertyDetailModal(el.dataset.portalView, { readonly: true, visibility: shareLink.visibility || null });
         });
 
         container.querySelectorAll('[data-respond]').forEach((btn) => {

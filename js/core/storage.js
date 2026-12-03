@@ -8,6 +8,7 @@
   const IDB_VERSION = 1;
 
   const memoryMediaCache = new Map();
+  const objectUrlCache = new Map();
   let idbPromise = null;
 
   function openMediaDB() {
@@ -44,10 +45,12 @@
       initialized: false,
       settings: JSON.parse(JSON.stringify(RE.DEFAULT_SETTINGS)),
       propertyTypes: JSON.parse(JSON.stringify(RE.DEFAULT_PROPERTY_TYPES)),
+      sitePositionOptions: JSON.parse(JSON.stringify(RE.DEFAULT_SITE_POSITIONS)),
       codeCounters: {},
       properties: [],
       requests: [],
       partners: [],
+      externalBrokers: [],
       shareLinks: [],
       notifications: [],
       users: [],
@@ -81,6 +84,48 @@
           },
           extensionsData: { ...base.extensionsData, ...(parsed.extensionsData || {}) }
         };
+
+        // Non-destructive v1 -> v2 schema migration
+        if (!parsed.schemaVersion || Number(parsed.schemaVersion) < RE.SCHEMA_VERSION) {
+          const customTypes = (state.propertyTypes || []).filter((t) => t && String(t.id || '').startsWith('custom_'));
+          state.propertyTypes = [
+            ...JSON.parse(JSON.stringify(RE.DEFAULT_PROPERTY_TYPES)),
+            ...customTypes
+          ];
+          if (!Array.isArray(state.sitePositionOptions) || !state.sitePositionOptions.length) {
+            state.sitePositionOptions = JSON.parse(JSON.stringify(RE.DEFAULT_SITE_POSITIONS));
+          }
+          if (!Array.isArray(state.externalBrokers) || !state.externalBrokers.length) {
+            state.externalBrokers = [
+              { id: 'eb_1', name: 'بدر العنزي', phone: '99123456', whatsapp: '96599123456', notes: 'مسوق عقاري - العاصمة وحولي', createdAt: new Date().toISOString() },
+              { id: 'eb_2', name: 'فيصل السبيعي', phone: '66778899', whatsapp: '96566778899', notes: 'مسوق عقاري - العقارات الاستثمارية والتجارية', createdAt: new Date().toISOString() }
+            ];
+          }
+          (state.partners || []).forEach((prt) => {
+            if (!Array.isArray(prt.contacts) || !prt.contacts.length) {
+              prt.contacts = [{
+                id: prt.id + '_c1',
+                name: prt.managerName || 'المسؤول',
+                phone: prt.phone || prt.whatsapp || '',
+                jobTitle: prt.jobTitle || ''
+              }];
+            }
+          });
+          (state.users || []).forEach((u) => {
+            if (u.role === 'admin' && Array.isArray(u.permissions) && !u.permissions.includes('property_types.manage')) {
+              u.permissions.push('property_types.manage');
+            }
+          });
+          state.schemaVersion = RE.SCHEMA_VERSION;
+          saveState();
+        } else {
+          if (!Array.isArray(state.sitePositionOptions) || !state.sitePositionOptions.length) {
+            state.sitePositionOptions = JSON.parse(JSON.stringify(RE.DEFAULT_SITE_POSITIONS));
+          }
+          if (!Array.isArray(state.externalBrokers)) {
+            state.externalBrokers = [];
+          }
+        }
       }
     } catch (err) {
       console.error('[Storage] Failed to load state:', err);
@@ -97,16 +142,21 @@
   }
 
   async function saveMediaItem(item) {
-    // item: { id, dataUrl, name, mime, size, createdAt }
+    // item: { id, dataUrl, blob, name, mime, size, createdAt }
     const record = {
       id: item.id || uid('med'),
-      dataUrl: item.dataUrl,
+      dataUrl: item.dataUrl || '',
+      blob: item.blob || null,
       name: item.name || 'file',
       mime: item.mime || 'image/jpeg',
       size: item.size || 0,
       createdAt: item.createdAt || new Date().toISOString()
     };
     memoryMediaCache.set(record.id, record);
+    if (objectUrlCache.has(record.id)) {
+      URL.revokeObjectURL(objectUrlCache.get(record.id));
+      objectUrlCache.delete(record.id);
+    }
     const db = await openMediaDB();
     if (db) {
       await new Promise((resolve) => {
@@ -146,6 +196,10 @@
   async function deleteMediaItem(id) {
     if (!id) return;
     memoryMediaCache.delete(id);
+    if (objectUrlCache.has(id)) {
+      URL.revokeObjectURL(objectUrlCache.get(id));
+      objectUrlCache.delete(id);
+    }
     const db = await openMediaDB();
     if (!db) return;
     await new Promise((resolve) => {
@@ -184,6 +238,8 @@
 
   async function clearAllMedia() {
     memoryMediaCache.clear();
+    objectUrlCache.forEach((url) => URL.revokeObjectURL(url));
+    objectUrlCache.clear();
     const db = await openMediaDB();
     if (!db) return;
     await new Promise((resolve) => {
@@ -222,6 +278,18 @@
     getMedia: getMediaItem,
     getMediaCached(id) {
       return memoryMediaCache.get(id) || null;
+    },
+    getMediaUrl(id) {
+      const rec = memoryMediaCache.get(id);
+      if (!rec) return '';
+      if (rec.dataUrl) return rec.dataUrl;
+      if (rec.blob) {
+        if (!objectUrlCache.has(id)) {
+          objectUrlCache.set(id, URL.createObjectURL(rec.blob));
+        }
+        return objectUrlCache.get(id);
+      }
+      return '';
     },
     deleteMedia: deleteMediaItem,
     preloadAllMedia: getAllMediaMap,

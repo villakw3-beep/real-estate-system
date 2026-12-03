@@ -80,31 +80,35 @@
     },
     initListeners() {
       RE.bus.on('property:created', (prop) => {
+        if (prop.isDraft) return;
         pushNotification({
           type: 'property_created',
           title: `تم إضافة عقار جديد (${prop.code})`,
-          message: `${prop.typeLabel} في ${prop.area} - ${prop.governorate} بسعر ${Number(prop.price).toLocaleString()} ${RE.storage.getState().settings.currency}`,
+          message: `${prop.typeLabel} في ${prop.area} - ${prop.governorate} (${RE.formatOfferPrice(prop)})`,
           severity: 'success',
           linkRoute: 'properties',
           linkParam: prop.id
         });
         // Check reverse matches with active client requests
-        const matches = RE.matching.findMatchesForProperty(prop);
-        if (matches.length > 0) {
-          const top = matches[0];
-          pushNotification({
-            type: 'match_found',
-            title: `تطابق جديد بنسبة ${top.score}%`,
-            message: `العقار الجديد [${prop.code}] يطابق طلب العميل (${top.request.clientName}) بنسبة ${top.score}%.`,
-            severity: 'info',
-            linkRoute: 'matching',
-            linkParam: top.request.id
-          });
+        if (RE.isPropertyAvailable(prop)) {
+          const matches = RE.matching.findMatchesForProperty(prop);
+          if (matches.length > 0) {
+            const top = matches[0];
+            pushNotification({
+              type: 'match_found',
+              title: `تطابق جديد بنسبة ${top.score}%`,
+              message: `العقار الجديد [${prop.code}] يطابق طلب العميل (${top.request.clientName}) بنسبة ${top.score}%.`,
+              severity: 'info',
+              linkRoute: 'matching',
+              linkParam: top.request.id
+            });
+          }
         }
         checkExpiringListings();
       });
 
       RE.bus.on('property:updated', (prop) => {
+        if (prop.isDraft) return;
         pushNotification({
           type: 'property_updated',
           title: `تعديل بيانات عقار (${prop.code})`,
