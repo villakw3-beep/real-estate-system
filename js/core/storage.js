@@ -85,6 +85,10 @@
           extensionsData: { ...base.extensionsData, ...(parsed.extensionsData || {}) }
         };
 
+        if (state.settings && state.settings.companyName === 'دار النخبة العقارية') {
+          state.settings.companyName = 'شركة فيلا العقارية';
+          saveState();
+        }
         // Non-destructive v1 -> v2 schema migration
         if (!parsed.schemaVersion || Number(parsed.schemaVersion) < RE.SCHEMA_VERSION) {
           const customTypes = (state.propertyTypes || []).filter((t) => t && String(t.id || '').startsWith('custom_'));
