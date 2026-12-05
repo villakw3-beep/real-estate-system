@@ -51,6 +51,7 @@
       requests: [],
       partners: [],
       externalBrokers: [],
+      contracts: [],
       shareLinks: [],
       notifications: [],
       users: [],
@@ -137,6 +138,29 @@
             state.externalBrokers = [];
           }
         }
+
+        if (!Array.isArray(state.contracts)) {
+          state.contracts = Array.isArray(state.extensionsData?.contracts) ? [...state.extensionsData.contracts] : [];
+        }
+        let permsUpdated = false;
+        (state.users || []).forEach((u) => {
+          if (!Array.isArray(u.permissions)) return;
+          if (u.role === 'admin') {
+            ['contracts.view', 'contracts.manage', 'contracts.delete'].forEach((p) => {
+              if (!u.permissions.includes(p)) { u.permissions.push(p); permsUpdated = true; }
+            });
+          } else if (u.role === 'sales_manager' || u.role === 'broker') {
+            ['contracts.view', 'contracts.manage'].forEach((p) => {
+              if (!u.permissions.includes(p)) { u.permissions.push(p); permsUpdated = true; }
+            });
+          } else if (u.role === 'viewer') {
+            if (!u.permissions.includes('contracts.view')) {
+              u.permissions.push('contracts.view');
+              permsUpdated = true;
+            }
+          }
+        });
+        if (permsUpdated) saveState();
       }
 
       // Apply device-local UI preferences

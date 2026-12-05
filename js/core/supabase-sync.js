@@ -38,6 +38,7 @@
     'external_brokers',
     'properties',
     'customer_requests',
+    'contracts',
     'share_links',
     'code_counters',
     'notifications'
@@ -45,6 +46,7 @@
 
   const DELETE_ORDER = [
     'notifications',
+    'contracts',
     'share_links',
     'customer_requests',
     'properties',
@@ -59,6 +61,7 @@
     'req_1', 'req_2', 'req_3',
     'prt_1', 'prt_2',
     'eb_1', 'eb_2',
+    'cnt_1',
     'shr_1',
     'med_h1_1', 'med_h1_2', 'med_l1_1', 'med_b1_1', 'med_m1_1', 'med_ap1_1', 'med_sh1_1', 'med_o1_1'
   ]);
@@ -270,6 +273,33 @@
         data: clean
       };
     }
+    if (table === 'contracts') {
+      const propIds = idSetFor(state.properties);
+      const reqIds = idSetFor(state.requests);
+      const userIds = idSetFor(state.users);
+      const partnerIds = idSetFor(state.partners);
+      const brokerIds = idSetFor(state.externalBrokers);
+      return {
+        id: clean.id,
+        code: String(clean.code || ''),
+        deal_type: String(clean.dealType || 'sale'),
+        status: String(clean.status || 'active'),
+        collection_status: String(clean.collectionStatus || 'pending'),
+        contract_date: String(clean.contractDate || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        property_id: sanitizeFk(clean.propertyId, propIds),
+        request_id: sanitizeFk(clean.requestId, reqIds),
+        marketer_id: sanitizeFk(clean.marketerId, userIds),
+        partner_id: sanitizeFk(clean.partnerId, partnerIds),
+        external_broker_id: sanitizeFk(clean.externalBrokerId, brokerIds),
+        deal_amount: Number(clean.dealAmount) || 0,
+        gross_commission: Number(clean.grossCommission) || 0,
+        office_net_share: Number(clean.officeNetShare) || 0,
+        marketer_share: Number(clean.marketerShare) || 0,
+        partner_share: Number(clean.partnerShare) || 0,
+        collected_amount: Number(clean.collectedAmount) || 0,
+        data: clean
+      };
+    }
     if (table === 'share_links') {
       const partnerIds = idSetFor(state.partners);
       return {
@@ -404,6 +434,32 @@
         _updatedAt: row.updated_at || null
       };
     }
+    if (table === 'contracts') {
+      return {
+        ...baseData,
+        id: row.id,
+        code: row.code,
+        dealType: row.deal_type || baseData.dealType || 'sale',
+        status: row.status || baseData.status || 'active',
+        collectionStatus: row.collection_status || baseData.collectionStatus || 'pending',
+        contractDate: row.contract_date || baseData.contractDate || '',
+        propertyId: row.property_id || baseData.propertyId || '',
+        requestId: row.request_id || baseData.requestId || '',
+        marketerId: row.marketer_id || baseData.marketerId || '',
+        partnerId: row.partner_id || baseData.partnerId || '',
+        externalBrokerId: row.external_broker_id || baseData.externalBrokerId || '',
+        dealAmount: Number(row.deal_amount ?? baseData.dealAmount) || 0,
+        grossCommission: Number(row.gross_commission ?? baseData.grossCommission) || 0,
+        officeNetShare: Number(row.office_net_share ?? baseData.officeNetShare) || 0,
+        marketerShare: Number(row.marketer_share ?? baseData.marketerShare) || 0,
+        partnerShare: Number(row.partner_share ?? baseData.partnerShare) || 0,
+        collectedAmount: Number(row.collected_amount ?? baseData.collectedAmount) || 0,
+        createdAt: baseData.createdAt || row.created_at,
+        updatedAt: row.updated_at || baseData.updatedAt || row.created_at,
+        _version: row.version || 1,
+        _updatedAt: row.updated_at || null
+      };
+    }
     if (table === 'share_links') {
       return {
         ...baseData,
@@ -452,6 +508,7 @@
       external_brokers: 'externalBrokers',
       properties: 'properties',
       customer_requests: 'requests',
+      contracts: 'contracts',
       share_links: 'shareLinks',
       notifications: 'notifications'
     };
@@ -491,9 +548,10 @@
     if (table === 'property_types' || table === 'site_position_options') {
       return perms.has('property_types.manage') || perms.has('settings.manage');
     }
-    if (table === 'code_counters') return perms.has('properties.create') || perms.has('property_types.manage');
+    if (table === 'code_counters') return perms.has('properties.create') || perms.has('property_types.manage') || perms.has('contracts.manage');
     if (table === 'properties') return perms.has('properties.create');
     if (table === 'customer_requests') return perms.has('requests.create');
+    if (table === 'contracts') return perms.has('contracts.manage') || perms.has('properties.create');
     if (table === 'partners') return perms.has('partners.manage') || perms.has('properties.create');
     if (table === 'external_brokers' || table === 'share_links') {
       return perms.has('partners.manage') || perms.has('properties.create');
@@ -508,6 +566,7 @@
     const perms = new Set(activeProfile.permissions || []);
     if (table === 'properties') return perms.has('properties.delete');
     if (table === 'customer_requests') return perms.has('requests.create');
+    if (table === 'contracts') return perms.has('contracts.delete') || perms.has('properties.delete');
     if (table === 'partners' || table === 'external_brokers' || table === 'share_links') {
       return perms.has('partners.manage');
     }
@@ -571,6 +630,7 @@
       external_brokers: 'externalBrokers',
       properties: 'properties',
       customer_requests: 'requests',
+      contracts: 'contracts',
       share_links: 'shareLinks',
       notifications: 'notifications'
     };
@@ -629,6 +689,7 @@
         external_brokers: 'externalBrokers',
         properties: 'properties',
         customer_requests: 'requests',
+        contracts: 'contracts',
         share_links: 'shareLinks',
         notifications: 'notifications'
       };
@@ -647,7 +708,7 @@
             state[key][idx] = item;
           }
         } else {
-          if (table === 'properties' || table === 'customer_requests' || table === 'partners' || table === 'notifications') {
+          if (table === 'properties' || table === 'customer_requests' || table === 'contracts' || table === 'partners' || table === 'notifications') {
             state[key].unshift(item);
           } else {
             state[key].push(item);
@@ -827,6 +888,19 @@
             }
           }
         }
+        if (error.code === '23505' && op.table === 'contracts' && payload.status !== 'draft') {
+          const nextCode = await allocateServerContractCode('CN');
+          if (nextCode) {
+            payload.code = nextCode;
+            if (payload.data) payload.data.code = nextCode;
+            if (liveItem) liveItem.code = nextCode;
+            const retry = await client.from(op.table).update(payload).eq('id', op.id).eq('version', op.expectedVersion).select('*');
+            if (!retry.error && Array.isArray(retry.data) && retry.data[0]) {
+              applyRemoteRowToState(op.table, retry.data[0]);
+              return { status: 'ok' };
+            }
+          }
+        }
         return { status: 'error', message: error.message };
       }
 
@@ -878,6 +952,21 @@
               applyRemoteRowToState(op.table, retryIns.data);
               RE.ui?.toast?.(`تم منع تكرار الكود وتعيين الكود الفريد ${freshCode}`, 'info');
               await logAudit('create', op.table, op.id, `إضافة عقار ${freshCode}`, payload.data);
+              return { status: 'ok' };
+            }
+          }
+        }
+        if (op.table === 'contracts' && payload.status !== 'draft') {
+          const freshCode = await allocateServerContractCode('CN');
+          if (freshCode) {
+            payload.code = freshCode;
+            if (payload.data) payload.data.code = freshCode;
+            if (liveItem) liveItem.code = freshCode;
+            const retryIns = await client.from(op.table).insert(payload).select('*').single();
+            if (!retryIns.error && retryIns.data) {
+              applyRemoteRowToState(op.table, retryIns.data);
+              RE.ui?.toast?.(`تم منع تكرار رقم العقد وتعيين الرقم الفريد ${freshCode}`, 'info');
+              await logAudit('create', op.table, op.id, `إضافة عقد ${freshCode}`, payload.data);
               return { status: 'ok' };
             }
           }
@@ -936,6 +1025,24 @@
     return RE.numbering ? RE.numbering.allocateNextCode(typeId) : `${prefix}-0001`;
   }
 
+  async function allocateServerContractCode(explicitPrefix = 'CN') {
+    const state = RE.storage.getState();
+    const prefix = String(explicitPrefix || 'CN').trim().toUpperCase() || 'CN';
+    if (!ready || !client || !activeProfile || global.navigator?.onLine === false) {
+      return RE.numbering ? RE.numbering.allocateNextContractCode(prefix) : `${prefix}-${Date.now().toString().slice(-4)}`;
+    }
+    try {
+      const { data, error } = await client.rpc('allocate_contract_code', { p_prefix: prefix });
+      if (!error && typeof data === 'string' && data) {
+        state.codeCounters = state.codeCounters || {};
+        const m = data.match(/-(\d+)$/);
+        if (m) state.codeCounters[prefix] = Math.max(Number(state.codeCounters[prefix] || 0), parseInt(m[1], 10));
+        return data;
+      }
+    } catch (_) {}
+    return RE.numbering ? RE.numbering.allocateNextContractCode(prefix) : `${prefix}-0001`;
+  }
+
   async function pullFullState() {
     if (!client || !ready) return false;
     const state = RE.storage.getState();
@@ -949,6 +1056,7 @@
       brokersRes,
       propsRes,
       reqsRes,
+      contractsRes,
       sharesRes,
       notifsRes,
       mediaRes
@@ -962,6 +1070,7 @@
       client.from('external_brokers').select('*').order('created_at', { ascending: false }),
       client.from('properties').select('*').order('created_at', { ascending: false }),
       client.from('customer_requests').select('*').order('created_at', { ascending: false }),
+      client.from('contracts').select('*').order('contract_date', { ascending: false }).order('created_at', { ascending: false }),
       client.from('share_links').select('*').order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
       client.from('media_assets').select('*')
@@ -1011,6 +1120,9 @@
       }
       if (Array.isArray(reqsRes.data)) {
         state.requests = reqsRes.data.map((r) => deserializeRow('customer_requests', r));
+      }
+      if (Array.isArray(contractsRes.data)) {
+        state.contracts = contractsRes.data.map((r) => deserializeRow('contracts', r));
       }
       if (Array.isArray(sharesRes.data)) {
         state.shareLinks = sharesRes.data.map((r) => deserializeRow('share_links', r));
@@ -1064,11 +1176,14 @@
     if (alreadyMigrated && !cloudIsEmpty) return;
 
     const serverIdsByKey = {};
-    ['propertyTypes', 'sitePositionOptions', 'partners', 'externalBrokers', 'properties', 'requests', 'shareLinks'].forEach((k) => {
+    ['propertyTypes', 'sitePositionOptions', 'partners', 'externalBrokers', 'properties', 'requests', 'contracts', 'shareLinks'].forEach((k) => {
       serverIdsByKey[k] = new Set((cloudState[k] || []).map((x) => x && x.id).filter(Boolean));
     });
     const serverPropCodes = new Set(
       (cloudState.properties || []).filter((x) => x && x.code && !x.isDraft).map((x) => String(x.code).toUpperCase())
+    );
+    const serverContractCodes = new Set(
+      (cloudState.contracts || []).filter((x) => x && x.code && x.status !== 'draft').map((x) => String(x.code).toUpperCase())
     );
     const serverCountersSnapshot = { ...(cloudState.codeCounters || {}) };
 
@@ -1103,12 +1218,16 @@
         if (table === 'properties' && !item.isDraft && item.code && serverPropCodes.has(String(item.code).toUpperCase())) {
           item.code = await allocateServerCode(item.typeId);
         }
+        if (table === 'contracts' && item.status !== 'draft' && item.code && serverContractCodes.has(String(item.code).toUpperCase())) {
+          item.code = await allocateServerContractCode('CN');
+        }
         const row = serializeRecord(table, item, sourceData);
         const { error } = await client.from(table).upsert(row, { onConflict: 'id' });
         if (!error) {
           count += 1;
           cloudIds.add(item.id);
           if (table === 'properties' && item.code) serverPropCodes.add(String(item.code).toUpperCase());
+          if (table === 'contracts' && item.code) serverContractCodes.add(String(item.code).toUpperCase());
         }
       }
       return count;
@@ -1146,6 +1265,9 @@
       }
       if (canWriteTable('customer_requests')) {
         migratedCount += await mergeList('customer_requests', sourceData.requests, 'requests');
+      }
+      if (canWriteTable('contracts')) {
+        migratedCount += await mergeList('contracts', sourceData.contracts, 'contracts');
       }
       if (canWriteTable('share_links')) {
         migratedCount += await mergeList('share_links', sourceData.shareLinks, 'shareLinks');
@@ -1185,6 +1307,7 @@
       'external_brokers',
       'properties',
       'customer_requests',
+      'contracts',
       'share_links',
       'notifications',
       'media_assets',
@@ -1376,6 +1499,8 @@
       if (obj.code) parts.push(`الكود: ${obj.code}`);
       if (obj.status) parts.push(`الحالة: ${obj.status}`);
       if (obj.price !== undefined) parts.push(`السعر: ${Number(obj.price || 0).toLocaleString()} د.ك`);
+      if (obj.dealAmount !== undefined) parts.push(`الصفقة: ${Number(obj.dealAmount || 0).toLocaleString()} د.ك`);
+      if (obj.firstPartyName || obj.secondPartyName) parts.push(`الأطراف: ${obj.firstPartyName || '—'} ↔ ${obj.secondPartyName || '—'}`);
       if (obj.clientName) parts.push(`العميل: ${obj.clientName}`);
       if (obj.officeName) parts.push(`المكتب: ${obj.officeName}`);
       if (obj._updatedAt) parts.push(`التحديث: ${new Date(obj._updatedAt).toLocaleString('ar-KW')}`);
@@ -1781,6 +1906,7 @@
     },
 
     allocateServerCode,
+    allocateServerContractCode,
     queueAndSyncCommit,
     flushQueueNow,
     pullFullState,

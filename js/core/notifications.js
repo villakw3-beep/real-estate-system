@@ -152,6 +152,20 @@
           linkParam: shareLink.id
         });
       });
+
+      RE.bus.on('contract:created', (contract) => {
+        if (!contract || contract.status === 'draft') return;
+        const cur = RE.storage.getState().settings?.currency || 'د.ك';
+        const dealLabel = contract.dealType === 'rent' ? 'إيجار' : 'بيع';
+        pushNotification({
+          type: 'contract_created',
+          title: `تم إبرام عقد ${dealLabel} (${contract.code})`,
+          message: `${contract.propertyTitle || 'صفقة عقارية'} — قيمة الصفقة ${Number(contract.dealAmount || 0).toLocaleString()} ${cur} (عمولة: ${Number(contract.grossCommission || 0).toLocaleString()} ${cur}).`,
+          severity: 'success',
+          linkRoute: 'contracts',
+          linkParam: contract.id
+        });
+      });
     }
   };
 })(window);

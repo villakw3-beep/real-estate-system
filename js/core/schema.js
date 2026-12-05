@@ -334,6 +334,112 @@
     { id: 'not_interested', label: 'غير مهتم', badge: 'badge-danger' }
   ];
 
+  RE.CONTRACT_DEAL_TYPES = [
+    { id: 'sale', label: 'عقد بيع', badge: 'badge-primary' },
+    { id: 'rent', label: 'عقد إيجار', badge: 'badge-info' }
+  ];
+
+  RE.CONTRACT_STATUSES = [
+    { id: 'active', label: 'ساري / قيد التنفيذ', badge: 'badge-info' },
+    { id: 'completed', label: 'مكتمل ومبرم', badge: 'badge-success' },
+    { id: 'draft', label: 'مسودة اتفاق', badge: 'badge-warning' },
+    { id: 'cancelled', label: 'ملغي', badge: 'badge-danger' }
+  ];
+
+  RE.COMMISSION_COLLECTION_STATUSES = [
+    { id: 'pending', label: 'بانتظار التحصيل', badge: 'badge-warning' },
+    { id: 'partial', label: 'تحصيل جزئي', badge: 'badge-info' },
+    { id: 'collected', label: 'محصّلة بالكامل', badge: 'badge-success' }
+  ];
+
+  RE.COMMISSION_PAYER_SIDES = [
+    { id: 'buyer', label: 'المشتري / المستأجر' },
+    { id: 'seller', label: 'البائع / المؤجر' },
+    { id: 'both', label: 'الطرفان معاً' }
+  ];
+
+  RE.calculateContractCommission = function (input = {}) {
+    const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    const dealType = input.dealType === 'rent' ? 'rent' : 'sale';
+
+    let dealAmount = 0;
+    let monthlyRent = Math.max(0, Number(input.monthlyRent) || 0);
+    let leaseMonths = Math.max(1, Number(input.leaseMonths) || 12);
+    let grossCommission = 0;
+
+    if (dealType === 'sale') {
+      dealAmount = Math.max(0, Number(input.dealAmount) || 0);
+      if (input.commissionMode === 'fixed') {
+        grossCommission = Math.max(0, Number(input.fixedCommission) || 0);
+      } else {
+        const rate = Math.max(0, Number(input.commissionRate ?? 1));
+        grossCommission = round2((dealAmount * rate) / 100);
+      }
+    } else {
+      dealAmount = input.overrideDealAmount && Number(input.dealAmount) > 0
+        ? Math.max(0, Number(input.dealAmount))
+        : round2(monthlyRent * leaseMonths);
+      const mode = input.rentCommissionMode || 'half_month';
+      if (mode === 'one_month') {
+        grossCommission = round2(monthlyRent);
+      } else if (mode === 'percent') {
+        const rate = Math.max(0, Number(input.commissionRate ?? 5));
+        grossCommission = round2((dealAmount * rate) / 100);
+      } else if (mode === 'fixed') {
+        grossCommission = Math.max(0, Number(input.fixedCommission) || 0);
+      } else {
+        grossCommission = round2(monthlyRent * 0.5);
+      }
+    }
+
+    const partnerType = input.partnerType || 'none';
+    let partnerShare = 0;
+    if (partnerType !== 'none') {
+      if (input.partnerSplitMode === 'fixed') {
+        partnerShare = Math.min(grossCommission, Math.max(0, Number(input.partnerFixedAmount) || 0));
+      } else {
+        const pct = Math.min(100, Math.max(0, Number(input.partnerSplitPercent ?? 50)));
+        partnerShare = round2((grossCommission * pct) / 100);
+      }
+    }
+
+    const companyPool = Math.max(0, round2(grossCommission - partnerShare));
+
+    let marketerShare = 0;
+    if (input.marketerId || input.marketerName) {
+      if (input.marketerSplitMode === 'fixed') {
+        marketerShare = Math.min(companyPool, Math.max(0, Number(input.marketerFixedAmount) || 0));
+      } else {
+        const mPct = Math.min(100, Math.max(0, Number(input.marketerSharePercent ?? 0)));
+        marketerShare = round2((companyPool * mPct) / 100);
+      }
+    }
+
+    const officeNetShare = Math.max(0, round2(companyPool - marketerShare));
+
+    const colStatus = input.collectionStatus || 'pending';
+    let collectedAmount = 0;
+    if (colStatus === 'collected') {
+      collectedAmount = grossCommission;
+    } else if (colStatus === 'partial') {
+      collectedAmount = Math.min(grossCommission, Math.max(0, Number(input.collectedAmount) || 0));
+    }
+    const remainingAmount = Math.max(0, round2(grossCommission - collectedAmount));
+
+    return {
+      dealAmount,
+      monthlyRent,
+      leaseMonths,
+      grossCommission,
+      partnerShare,
+      companyPool,
+      marketerShare,
+      officeNetShare,
+      collectedAmount,
+      remainingAmount
+    };
+  };
+
   RE.PERMISSIONS_LIST = [
     { id: 'dashboard.view', label: 'عرض الرئيسية' },
     { id: 'properties.view', label: 'عرض العقارات' },
@@ -342,6 +448,9 @@
     { id: 'requests.view', label: 'عرض طلبات العملاء' },
     { id: 'requests.create', label: 'إضافة وتعديل الطلبات' },
     { id: 'matching.view', label: 'استخدام المطابقة الذكية' },
+    { id: 'contracts.view', label: 'عرض العقود والعمولات' },
+    { id: 'contracts.manage', label: 'إبرام وتعديل العقود والعمولات' },
+    { id: 'contracts.delete', label: 'حذف العقود' },
     { id: 'partners.manage', label: 'إدارة المكاتب والمشاركة' },
     { id: 'reports.view', label: 'عرض التقارير والإحصائيات' },
     { id: 'notifications.view', label: 'إدارة الإشعارات' },
@@ -359,14 +468,16 @@
       label: 'مدير المبيعات والعقارات',
       permissions: [
         'dashboard.view', 'properties.view', 'properties.create', 'requests.view',
-        'requests.create', 'matching.view', 'partners.manage', 'reports.view', 'notifications.view'
+        'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
+        'partners.manage', 'reports.view', 'notifications.view'
       ]
     },
     broker: {
       label: 'وسيط عقاري',
       permissions: [
         'dashboard.view', 'properties.view', 'properties.create', 'requests.view',
-        'requests.create', 'matching.view', 'partners.manage', 'notifications.view'
+        'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
+        'partners.manage', 'notifications.view'
       ]
     },
     data_entry: {
@@ -377,7 +488,7 @@
     },
     viewer: {
       label: 'مستعرض (قراءة فقط)',
-      permissions: ['dashboard.view', 'properties.view', 'requests.view', 'reports.view']
+      permissions: ['dashboard.view', 'properties.view', 'requests.view', 'contracts.view', 'reports.view']
     }
   };
 
@@ -424,6 +535,7 @@
     { id: 'requests', label: 'طلبات العملاء', section: 'العملاء والذكاء', permission: 'requests.view', icon: 'users' },
     { id: 'request-form', label: 'إضافة طلب', section: 'العملاء والذكاء', permission: 'requests.create', icon: 'file-plus' },
     { id: 'matching', label: 'المطابقة الذكية', section: 'العملاء والذكاء', permission: 'matching.view', icon: 'sparkles' },
+    { id: 'contracts', label: 'العقود والعمولات', section: 'الصفقات والمالية', permission: 'contracts.view', icon: 'contract' },
     { id: 'partners', label: 'المكاتب المتعاونة', section: 'التعاون والتقارير', permission: 'partners.manage', icon: 'handshake' },
     { id: 'reports', label: 'التقارير والإحصائيات', section: 'التعاون والتقارير', permission: 'reports.view', icon: 'chart' },
     { id: 'notifications', label: 'الإشعارات', section: 'التعاون والتقارير', permission: 'notifications.view', icon: 'bell', badgeKey: 'unreadNotifications' },
@@ -438,6 +550,6 @@
     { id: 'gemini_ai', title: 'مساعد Gemini AI للبحث والتوصيات', desc: 'تحليل أوصاف العقارات والبحث الدلالي الذكي', status: 'واجهة Adapter مفعّلة' },
     { id: 'google_maps', title: 'تكامل Google Maps SDK المتقدم', desc: 'رسم الحدود والبحث المكاني المتقدم', status: 'مربوط بالروابط والإحداثيات' },
     { id: 'marketing_sync', title: 'أنظمة التسويق العقاري والرسائل الجماعية', desc: 'تصدير XML/JSON للبوابات العقارية وحملات البث', status: 'مهيأ هيكلياً' },
-    { id: 'contracts', title: 'إدارة العقود والسماسرة والمبيعات والإيجارات', desc: 'سجلات العقود والعمولات متوافقة مع Schema الحالي', status: 'مهيأ في Schema' }
+    { id: 'contracts', title: 'إدارة العقود والسماسرة والمبيعات والإيجارات', desc: 'سجلات العقود والعمولات والتوزيع والمزامنة السحابية', status: 'مفعّل ✓' }
   ];
 })(window);

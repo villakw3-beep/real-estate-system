@@ -39,6 +39,7 @@
     users: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     'file-plus': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg>',
     sparkles: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M5 19l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 3l.8 1.7 1.7.8-1.7.8L19 8l-.8-1.7-1.7-.8 1.7-.8z"/></svg>',
+    contract: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/><path d="M16 17l1.5 1.5L20 16"/></svg>',
     handshake: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17a4 4 0 0 0 4 0l5-5-4-4-3 3a2 2 0 0 1-3 0l-1-1-5 5 7 2z"/><path d="M2 12l4-4 3 3M22 12l-4-4"/></svg>',
     chart: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
@@ -415,6 +416,7 @@
       ? `<button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>`
       : `
         ${!prop.isDraft && RE.share ? `<button type="button" class="btn btn-primary" id="detail-share-btn">${icon('share')} مشاركة العقار</button>` : ''}
+        ${!prop.isDraft && RE.auth.can('contracts.manage') ? `<button type="button" class="btn btn-primary" id="detail-contract-btn">${icon('contract')} إبرام عقد / صفقة</button>` : ''}
         <button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} معاينة / تصدير PDF (A4)</button>
         ${RE.auth.can('properties.create') ? `<button type="button" class="btn btn-outline" id="detail-edit-btn">${icon('edit')} ${prop.isDraft ? 'استكمال المسودة' : 'تعديل البيانات'}</button>` : ''}
         <button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>
@@ -479,6 +481,13 @@
     const shareBtn = modal.querySelector('#detail-share-btn');
     if (shareBtn) {
       shareBtn.onclick = () => RE.share.openPropertyShareModal(prop.id);
+    }
+    const contractBtn = modal.querySelector('#detail-contract-btn');
+    if (contractBtn) {
+      contractBtn.onclick = () => {
+        closeModal();
+        RE.router.go('contracts', { createForPropertyId: prop.id });
+      };
     }
     const pdfBtn = modal.querySelector('#detail-pdf-btn');
     if (pdfBtn) {
