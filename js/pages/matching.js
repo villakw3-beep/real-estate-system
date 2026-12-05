@@ -150,8 +150,13 @@
           const props = getSelectedProps();
           if (!props.length) return;
           const msg = RE.matching.buildClientOfferMessage(req, props);
-          RE.adapters.sendWhatsAppMessage(req.whatsapp || req.phone, msg);
-          toast('تم فتح واتساب بالعرض المنسق للعميل', 'success');
+          const isCloud = RE.adapters.isWhatsAppCloudActive?.();
+          const result = RE.adapters.sendWhatsAppMessage(req.whatsapp || req.phone, msg);
+          if (!isCloud && result && result.ok !== false) {
+            toast('تم فتح واتساب بالعرض المنسق للعميل', 'success');
+          } else if (isCloud) {
+            toast('جاري إرسال العرض عبر WhatsApp Business API...', 'info');
+          }
         };
 
         container.querySelector('#copy-offer-btn').onclick = async () => {
@@ -170,26 +175,86 @@
         const aiBtn = container.querySelector('#ai-query-btn');
         const aiInput = container.querySelector('#ai-query-input');
         const aiOut = container.querySelector('#ai-query-result');
-        aiBtn.onclick = async () => {
+
+        async function runAiSearch() {
           const q = aiInput.value.trim();
           if (!q) return toast('اكتب وصفاً للبحث عنه', 'warning');
+          aiBtn.disabled = true;
           aiOut.classList.remove('hidden');
-          aiOut.innerHTML = 'جاري التحليل الذكي...';
-          const reply = await RE.adapters.askGeminiRecommendation(q);
-          aiOut.innerHTML = `
-            <div style="background:var(--bg-surface-2);padding:12px 14px;border-radius:10px;border:1px solid var(--border-color);">
-              <div style="font-weight:700;margin-bottom:6px;">${esc(reply.summary)}</div>
-              ${reply.properties.length ? `
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
-                  ${reply.properties.map((p) => `<button type="button" class="btn btn-outline btn-sm" data-ai-open="${p.id}"><span class="code-chip" style="font-size:11px;">${esc(p.code)}</span> ${esc(p.typeLabel)} - ${esc(p.area)}</button>`).join('')}
+          aiOut.innerHTML = '<div style="padding:10px 14px;border-radius:10px;background:var(--bg-surface-2);color:var(--text-secondary);">⏳ جاري التحليل الذكي وبحث المخزون...</div>';
+          try {
+            const reply = await RE.adapters.askGeminiRecommendation(q);
+            const isLive = reply.mode === 'gemini_live';
+            const modeBadge = isLive
+              ? `<span class="badge badge-success">✨ Gemini AI (${esc(reply.modelUsed || 'gemini-3.8-flash')})${reply.latencyMs ? ` • ${reply.latencyMs}ms` : ''}</span>`
+              : `<span class="badge badge-info">🧠 محلل البحث الذكي المحلي</span>`;
+
+            aiOut.innerHTML = `
+              <div style="background:var(--bg-surface-2);padding:14px 16px;border-radius:12px;border:1px solid var(--border-color);display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${modeBadge}
+                  <span style="font-size:12px;color:var(--text-muted);">${reply.properties?.length || 0} عقار مرشح</span>
                 </div>
-              ` : ''}
-            </div>
-          `;
-          aiOut.querySelectorAll('[data-ai-open]').forEach((b) => {
-            b.onclick = () => RE.ui.openPropertyDetailModal(b.dataset.aiOpen);
-          });
-        };
+                <div style="font-weight:700;line-height:1.6;">${esc(reply.summary)}</div>
+                ${reply.properties && reply.properties.length ? `
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:4px;">
+                    ${reply.properties.map((p) => {
+                      const validPrice = RE.getValidOfferPrice ? RE.getValidOfferPrice(p) : p.price;
+                      const isSel = selectedPropIds.has(p.id);
+                      return `
+                        <div style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                            <span class="code-chip" style="font-size:11px;">${esc(p.code)}</span>
+                            <strong style="font-size:12.5px;color:var(--brand-primary);">${validPrice ? formatPrice(validPrice) : RE.formatOfferPrice(p)}</strong>
+                          </div>
+                          <div style="font-weight:700;font-size:13px;">${esc(p.typeLabel)} — ${esc(p.area || p.governorate || 'الكويت')}</div>
+                          ${p.aiReason ? `<div style="font-size:11.5px;color:var(--text-secondary);">✓ ${esc(p.aiReason)}</div>` : ''}
+                          <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;">
+                            <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-ai-open="${esc(p.id)}">التفاصيل</button>
+                            <button type="button" class="btn ${isSel ? 'btn-primary' : 'btn-accent'} btn-sm" data-ai-toggle="${esc(p.id)}">${isSel ? '✓ محدد' : '+ للعرض'}</button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+            aiOut.querySelectorAll('[data-ai-open]').forEach((b) => {
+              b.onclick = () => RE.ui.openPropertyDetailModal(b.dataset.aiOpen);
+            });
+            aiOut.querySelectorAll('[data-ai-toggle]').forEach((b) => {
+              b.onclick = () => {
+                const pid = b.dataset.aiToggle;
+                if (selectedPropIds.has(pid)) selectedPropIds.delete(pid);
+                else selectedPropIds.add(pid);
+                const activeSel = selectedPropIds.has(pid);
+                b.className = `btn ${activeSel ? 'btn-primary' : 'btn-accent'} btn-sm`;
+                b.textContent = activeSel ? '✓ محدد' : '+ للعرض';
+                const sendBtn = container.querySelector('#send-wa-selected');
+                const copyBtn = container.querySelector('#copy-offer-btn');
+                if (sendBtn) {
+                  sendBtn.textContent = `إرسال المحدد واتساب (${selectedPropIds.size})`;
+                  sendBtn.disabled = !selectedPropIds.size;
+                }
+                if (copyBtn) copyBtn.disabled = !selectedPropIds.size;
+                container.querySelectorAll(`.match-select-cb[data-id="${pid}"]`).forEach((cb) => {
+                  cb.checked = activeSel;
+                });
+              };
+            });
+          } finally {
+            aiBtn.disabled = false;
+          }
+        }
+
+        aiBtn.onclick = runAiSearch;
+        aiInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            runAiSearch();
+          }
+        });
       }
 
       paint();

@@ -1863,6 +1863,43 @@
       return { ok: true, ...out };
     },
 
+    async integrationsAction(payload) {
+      if (!ready || !client) {
+        return { ok: false, reason: 'offline', error: 'الربط السحابي غير متصل' };
+      }
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data?.session?.access_token;
+        if (!token) {
+          return { ok: false, reason: 'unauthenticated', error: 'انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول' };
+        }
+        const res = await fetch('/api/integrations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(payload || {})
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            ok: false,
+            httpStatus: res.status,
+            error: out.error || out.message || `تعذر تنفيذ العملية (${res.status})`,
+            ...out
+          };
+        }
+        return out;
+      } catch (err) {
+        return {
+          ok: false,
+          reason: 'network_error',
+          error: err?.message || 'تعذر الاتصال بخادم التكاملات'
+        };
+      }
+    },
+
     async fetchPartnerPortal(token) {
       try {
         const res = await fetch(`/api/partner-portal?token=${encodeURIComponent(token)}`, { cache: 'no-store' });

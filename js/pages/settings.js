@@ -581,110 +581,531 @@
         }
 
         if (activeTab === 'future') {
-          body.innerHTML = `
-            <div class="grid grid-2" style="align-items:start;">
-              <form id="integrations-form" class="card">
-                <div class="card-header"><h3 class="card-title">مفاتيح الربط والتوسع (APIs)</h3></div>
-                <div class="card-body">
-                  <div class="form-grid">
-                    <div class="field col-6">
-                      <label>مفتاح PACI API / Kuwait Finder (الرقم الآلي)</label>
-                      <input id="int-paci-key" type="password" class="input" dir="ltr" value="${esc(s.integrations?.paciApiKey || '')}" placeholder="مفتاح الهيئة العامة للمعلومات المدنية" />
-                    </div>
-                    <div class="field col-6">
-                      <label>رابط PACI GIS Endpoint (اختياري)</label>
-                      <input id="int-paci-url" class="input" dir="ltr" value="${esc(s.integrations?.paciApiEndpoint || '')}" placeholder="https://gis.paci.gov.kw/api/..." />
-                    </div>
-                    <div class="field col-12">
-                      <label>مفتاح Gemini AI (للبحث والتوصيات الذكية)</label>
-                      <input id="int-gemini" type="password" class="input" dir="ltr" value="${esc(s.integrations?.geminiApiKey || '')}" placeholder="AIza..." />
-                    </div>
-                    <div class="field col-6">
-                      <label>WhatsApp Business Token</label>
-                      <input id="int-wa-token" type="password" class="input" dir="ltr" value="${esc(s.integrations?.whatsappBusinessToken || '')}" />
-                    </div>
-                    <div class="field col-6">
-                      <label>WhatsApp Phone ID</label>
-                      <input id="int-wa-id" class="input" dir="ltr" value="${esc(s.integrations?.whatsappPhoneId || '')}" />
-                    </div>
-                    <div class="field col-12">
-                      <label>رابط Webhook / Mobile App API Sync</label>
-                      <input id="int-webhook" class="input" dir="ltr" value="${esc(s.integrations?.webhookUrl || '')}" placeholder="https://api.example.com/webhook" />
-                    </div>
-                  </div>
-                </div>
-                <div class="card-header" style="border-top:1px solid var(--border-color);border-bottom:none;justify-content:flex-end;">
-                  <button type="submit" class="btn btn-primary">حفظ مفاتيح الربط</button>
-                </div>
-              </form>
+          function formatLogTime(iso) {
+            if (!iso) return '—';
+            try {
+              return new Date(iso).toLocaleString('ar-KW', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              });
+            } catch (_) {
+              return iso;
+            }
+          }
 
-              <div class="card">
-                <div class="card-header"><h3 class="card-title">النسخ الاحتياطي ونقل البيانات</h3></div>
-                <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
-                  <p style="margin:0;font-size:13.5px;color:var(--text-secondary);">يمكنك تصدير كامل قاعدة البيانات شاملة العقارات والصور والمرفقات والطلبات والمكاتب المتعاونة في ملف JSON واحد أو استعادتها في أي وقت.</p>
-                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                    <button type="button" id="btn-export-backup" class="btn btn-primary">تصدير نسخة احتياطية كاملة (JSON)</button>
-                    <button type="button" id="btn-import-backup" class="btn btn-outline">استيراد نسخة احتياطية</button>
-                    <input id="import-backup-input" type="file" accept=".json,application/json" class="hidden" />
+          function renderLogStatusBadge(st) {
+            if (st === 'ok') return '<span class="badge badge-success">ناجح ✓</span>';
+            if (st === 'fallback') return '<span class="badge badge-info">بديل ذكي</span>';
+            return '<span class="badge badge-danger">خطأ</span>';
+          }
+
+          function paintFutureHub(hubStatus) {
+            const cfg = hubStatus?.configured || {};
+            const prefs = hubStatus?.preferences || {};
+            const adm = hubStatus?.adminConfig || {};
+            const logs = Array.isArray(hubStatus?.logs) ? hubStatus.logs : [];
+            const isCloudConnected = Boolean(RE.cloud?.isReady?.());
+            const firstCivil = (state.properties || []).find((p) => !p.isDraft && /^\d{8}$/.test(String(p.civilNumber || '').trim()))?.civilNumber || '12048592';
+
+            const renderSecretHint = (masked, source) => {
+              if (!masked) return '<span class="field-hint">غير مضاف في الخادم الآمن بعد</span>';
+              const srcLabel = source === 'env' ? 'متغير بيئة الخادم' : 'مخزن في الخادم الآمن';
+              return `<span class="field-hint" style="color:var(--status-success);">محفوظ (${esc(srcLabel)}): <code dir="ltr">${esc(masked)}</code> — اترك الحقل فارغاً للإبقاء عليه</span>`;
+            };
+
+            body.innerHTML = `
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <!-- Status Summary Strip -->
+                <div class="card">
+                  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div>
+                      <h3 class="card-title" style="margin:0;">مركز التكاملات الخارجية والفحص الحي</h3>
+                      <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">المفاتيح السرية تُحفظ حصراً في الخادم الآمن (<code>service_role</code>) ولا تصل إلى متصفح المستخدمين</div>
+                    </div>
+                    <button type="button" id="btn-refresh-int-status" class="btn btn-outline btn-sm">↻ تحديث الحالة</button>
                   </div>
-                  <hr style="border:none;border-top:1px solid var(--border-color);margin:6px 0;" />
-                  <div>
-                    <h4 style="margin:0 0 8px;font-size:14px;">الموديولات الجاهزة للتوسع المستقبلي</h4>
-                    <div style="display:flex;flex-direction:column;gap:6px;">
-                      ${RE.FUTURE_MODULES.map((m) => `
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--bg-surface-2);font-size:12.5px;">
-                          <div><strong>${esc(m.title)}</strong><div style="color:var(--text-muted);font-size:11.5px;">${esc(m.desc)}</div></div>
-                          <span class="badge badge-info">${esc(m.status)}</span>
+                  <div class="card-body">
+                    <div class="grid grid-2" style="gap:10px;">
+                      <div style="padding:12px 14px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:800;font-size:13.5px;">🆔 الرقم الآلي PACI وخرائط الكويت</div>
+                          <div style="font-size:11.5px;color:var(--text-secondary);">كويت فايندر + جلب إحداثيات OpenStreetMap الكويت</div>
                         </div>
-                      `).join('')}
+                        <span class="badge ${cfg.paci ? 'badge-success' : 'badge-info'}">${cfg.paci ? 'مفعّل سحابياً ✓' : 'كويت فايندر + الخرائط ✓'}</span>
+                      </div>
+
+                      <div style="padding:12px 14px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:800;font-size:13.5px;">✨ محرك Gemini AI الذكي</div>
+                          <div style="font-size:11.5px;color:var(--text-secondary);">الموديل: <code dir="ltr">${esc(prefs.geminiModel || 'gemini-3.8-flash')}</code></div>
+                        </div>
+                        <span class="badge ${cfg.gemini ? 'badge-success' : 'badge-warning'}">${cfg.gemini ? `متصل (${esc(prefs.geminiModel || '3.8-flash')}) ✓` : 'وضع المحلل الذكي المحلي'}</span>
+                      </div>
+
+                      <div style="padding:12px 14px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:800;font-size:13.5px;">💬 WhatsApp Business API</div>
+                          <div style="font-size:11.5px;color:var(--text-secondary);">Graph API v22.0 + تطبيع أرقام الكويت (+965)</div>
+                        </div>
+                        <span class="badge ${cfg.whatsapp ? 'badge-success' : 'badge-info'}">${cfg.whatsapp ? `Cloud API متصل (${esc(prefs.whatsappSendMode || 'auto')}) ✓` : 'وضع واتساب المباشر (wa.me +965)'}</span>
+                      </div>
+
+                      <div style="padding:12px 14px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:800;font-size:13.5px;">🔗 Webhook & Mobile API Sync</div>
+                          <div style="font-size:11.5px;color:var(--text-secondary);">بث أحداث النظام الموقّعة بالـ HMAC-SHA256</div>
+                        </div>
+                        <span class="badge ${cfg.webhook ? 'badge-success' : 'badge-neutral'}">${cfg.webhook ? 'مفعّل ✓' : 'غير مهيأ'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Credentials Form + Live Test Lab -->
+                <div class="grid grid-2" style="align-items:start;">
+                  <form id="integrations-form" class="card">
+                    <div class="card-header"><h3 class="card-title">إعدادات ومفاتيح الربط الآمنة (Server Vault)</h3></div>
+                    <div class="card-body">
+                      ${!isCloudConnected ? '<div class="badge badge-warning" style="margin-bottom:12px;display:block;padding:8px 12px;">⚠ الوضع المحلي نشط حالياً — يلزم الاتصال السحابي لحفظ مفاتيح الخادم</div>' : ''}
+                      <div class="form-grid">
+                        <div class="field col-6">
+                          <label>مفتاح PACI API (اختياري)</label>
+                          <input id="int-paci-key" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="${adm.paciApiKeyMasked ? '•••••••• (اتركه فارغاً للإبقاء)' : 'مفتاح الهيئة العامة للمعلومات المدنية'}" />
+                          ${renderSecretHint(adm.paciApiKeyMasked, adm.sources?.paciApiKey)}
+                          ${adm.paciApiKeyMasked ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;margin-top:4px;cursor:pointer;"><input type="checkbox" data-clear-secret="paciApiKey" /> مسح المفتاح المحفوظ</label>` : ''}
+                        </div>
+                        <div class="field col-6">
+                          <label>رابط PACI GIS Endpoint (HTTPS)</label>
+                          <input id="int-paci-url" class="input" dir="ltr" value="${esc(adm.paciApiEndpoint || '')}" placeholder="https://gis.paci.gov.kw/api/..." />
+                          <span class="field-hint">يتطلب https:// خارجي مخصص للمؤسسات</span>
+                        </div>
+
+                        <div class="field col-8">
+                          <label>مفتاح Gemini AI (Google AI Studio)</label>
+                          <input id="int-gemini" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="${adm.geminiApiKeyMasked ? '•••••••• (اتركه فارغاً للإبقاء)' : 'AIza...'}" />
+                          ${renderSecretHint(adm.geminiApiKeyMasked, adm.sources?.geminiApiKey)}
+                          ${adm.geminiApiKeyMasked ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;margin-top:4px;cursor:pointer;"><input type="checkbox" data-clear-secret="geminiApiKey" /> مسح المفتاح المحفوظ</label>` : ''}
+                        </div>
+                        <div class="field col-4">
+                          <label>موديل Gemini AI</label>
+                          <select id="int-gemini-model" class="select" dir="ltr">
+                            <option value="gemini-3.8-flash" ${(adm.geminiModel || prefs.geminiModel || 'gemini-3.8-flash') === 'gemini-3.8-flash' ? 'selected' : ''}>gemini-3.8-flash (موصى به)</option>
+                            <option value="gemini-3.5-flash-lite" ${(adm.geminiModel || prefs.geminiModel) === 'gemini-3.5-flash-lite' ? 'selected' : ''}>gemini-3.5-flash-lite (سريع)</option>
+                          </select>
+                        </div>
+
+                        <div class="field col-6">
+                          <label>WhatsApp Business Cloud Token</label>
+                          <input id="int-wa-token" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="${adm.whatsappTokenMasked ? '•••••••• (اتركه فارغاً للإبقاء)' : 'EAAG...'}" />
+                          ${renderSecretHint(adm.whatsappTokenMasked, adm.sources?.whatsappToken)}
+                          ${adm.whatsappTokenMasked ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;margin-top:4px;cursor:pointer;"><input type="checkbox" data-clear-secret="whatsappToken" /> مسح التوكن المحفوظ</label>` : ''}
+                        </div>
+                        <div class="field col-6">
+                          <label>WhatsApp Phone Number ID</label>
+                          <input id="int-wa-id" class="input" dir="ltr" value="${esc(adm.whatsappPhoneId || '')}" placeholder="مثال: 109283746512345" />
+                        </div>
+
+                        <div class="field col-4">
+                          <label>وضع إرسال الواتساب</label>
+                          <select id="int-wa-mode" class="select">
+                            <option value="auto" ${(adm.whatsappSendMode || prefs.whatsappSendMode || 'auto') === 'auto' ? 'selected' : ''}>تلقائي (Cloud API + بديل wa.me)</option>
+                            <option value="cloud_api" ${(adm.whatsappSendMode || prefs.whatsappSendMode) === 'cloud_api' ? 'selected' : ''}>Cloud API مباشر فقط</option>
+                            <option value="wa_me" ${(adm.whatsappSendMode || prefs.whatsappSendMode) === 'wa_me' ? 'selected' : ''}>روابط wa.me المباشرة فقط</option>
+                          </select>
+                        </div>
+                        <div class="field col-4">
+                          <label>اسم القالب الافتراضي</label>
+                          <input id="int-wa-tpl" class="input" dir="ltr" value="${esc(adm.whatsappDefaultTemplate || prefs.whatsappDefaultTemplate || 'hello_world')}" />
+                        </div>
+                        <div class="field col-4">
+                          <label>لغة القالب</label>
+                          <input id="int-wa-tpl-lang" class="input" dir="ltr" value="${esc(adm.whatsappTemplateLang || prefs.whatsappTemplateLang || 'en_US')}" />
+                        </div>
+
+                        <div class="field col-6">
+                          <label>رابط Webhook / Mobile Sync (HTTPS)</label>
+                          <input id="int-webhook" class="input" dir="ltr" value="${esc(adm.webhookUrl || '')}" placeholder="https://api.example.com/webhook" />
+                        </div>
+                        <div class="field col-6">
+                          <label>Webhook Secret (توقيع HMAC اختياري)</label>
+                          <input id="int-webhook-secret" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="${adm.webhookSecretMasked ? '•••••••• (اتركه فارغاً للإبقاء)' : 'سر التوقيع الاختياري'}" />
+                          ${renderSecretHint(adm.webhookSecretMasked, adm.sources?.webhookSecret)}
+                          ${adm.webhookSecretMasked ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;margin-top:4px;cursor:pointer;"><input type="checkbox" data-clear-secret="webhookSecret" /> مسح السر المحفوظ</label>` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="card-header" style="border-top:1px solid var(--border-color);border-bottom:none;justify-content:flex-end;">
+                      <button type="submit" id="btn-save-integrations" class="btn btn-primary" ${!isCloudConnected ? 'disabled' : ''}>حفظ مفاتيح الربط في الخادم</button>
+                    </div>
+                  </form>
+
+                  <!-- Live Test Lab Card -->
+                  <div class="card">
+                    <div class="card-header"><h3 class="card-title">مختبر فحص وتجربة التكاملات الحي 🧪</h3></div>
+                    <div class="card-body" style="display:flex;flex-direction:column;gap:16px;">
+                      <!-- 1. PACI & Geocoder Test -->
+                      <div style="padding:12px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);">
+                        <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">1) اختبار الرقم الآلي PACI وإحداثيات الكويت</div>
+                        <div class="form-grid">
+                          <div class="field col-5">
+                            <label>الرقم الآلي (8 أرقام)</label>
+                            <input id="test-paci-civil" class="input" dir="ltr" maxlength="8" value="${esc(firstCivil)}" />
+                          </div>
+                          <div class="field col-7">
+                            <label>عنوان / منطقة في الكويت</label>
+                            <input id="test-geo-area" class="input" value="الشامية قطعة 3" placeholder="مثال: الشامية قطعة 3" />
+                          </div>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                          <button type="button" id="btn-test-paci" class="btn btn-outline btn-sm">🔍 فحص الرقم الآلي (PACI)</button>
+                          <button type="button" id="btn-test-geo" class="btn btn-accent btn-sm">🛰 جلب إحداثيات العنوان</button>
+                        </div>
+                        <div id="test-paci-result" class="hidden" style="margin-top:10px;font-size:12.5px;padding:10px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border-color);"></div>
+                      </div>
+
+                      <!-- 2. Gemini AI Test -->
+                      <div style="padding:12px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);">
+                        <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">2) اختبار محرك البحث الذكي (Gemini AI / المحلي)</div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                          <input id="test-gemini-query" class="input" style="flex:1;min-width:190px;" value="بيت في الشامية أو عقار متاح للبيع مع ذكر السبب" />
+                          <button type="button" id="btn-test-gemini" class="btn btn-primary btn-sm">✨ اختبار البحث الذكي</button>
+                        </div>
+                        <div id="test-gemini-result" class="hidden" style="margin-top:10px;font-size:12.5px;padding:10px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border-color);"></div>
+                      </div>
+
+                      <!-- 3. WhatsApp Business API Test -->
+                      <div style="padding:12px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);">
+                        <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">3) اختبار WhatsApp Business Cloud API</div>
+                        <div class="form-grid">
+                          <div class="field col-6">
+                            <label>رقم المستلم</label>
+                            <input id="test-wa-phone" class="input" dir="ltr" value="${esc(s.whatsapp || '96593330230')}" placeholder="965xxxxxxxx أو 8 أرقام" />
+                          </div>
+                          <div class="field col-6">
+                            <label>نوع الإرسال للاختبار</label>
+                            <select id="test-wa-type" class="select">
+                              <option value="template">قالب (${esc(adm.whatsappDefaultTemplate || prefs.whatsappDefaultTemplate || 'hello_world')})</option>
+                              <option value="text">رسالة نصية تجريبية</option>
+                            </select>
+                          </div>
+                          <div class="field col-12">
+                            <input id="test-wa-msg" class="input" value="رسالة اختبار من نظام شركة فيلا العقاري" placeholder="نص الرسالة التجريبية..." />
+                          </div>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                          <button type="button" id="btn-test-wa-cloud" class="btn btn-whatsapp btn-sm">📤 اختبار الإرسال عبر Cloud API</button>
+                          <button type="button" id="btn-test-wa-me" class="btn btn-outline btn-sm">🔗 معاينة رابط wa.me (+965)</button>
+                        </div>
+                        <div id="test-wa-result" class="hidden" style="margin-top:10px;font-size:12.5px;padding:10px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border-color);"></div>
+                      </div>
+
+                      <!-- 4. Webhook Test -->
+                      <div style="padding:12px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:800;font-size:13.5px;">4) اختبار Webhook</div>
+                          <div id="test-webhook-result" style="font-size:12px;color:var(--text-secondary);">إرسال حدث تجريبي إلى رابط الـ Webhook المحفوظ</div>
+                        </div>
+                        <button type="button" id="btn-test-webhook" class="btn btn-outline btn-sm">⚡ إرسال حدث اختبار</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Integration Logs Table -->
+                <div class="card">
+                  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <h3 class="card-title" style="margin:0;">سجل عمليات الربط والفحص السحابي</h3>
+                    <button type="button" id="btn-refresh-int-logs" class="btn btn-ghost btn-sm">↻ تحديث السجل</button>
+                  </div>
+                  <div class="card-body" style="padding:0;overflow-x:auto;">
+                    ${logs.length ? `
+                      <table class="table">
+                        <thead>
+                          <tr>
+                            <th>الخدمة</th>
+                            <th>العملية</th>
+                            <th>الحالة</th>
+                            <th>الزمن</th>
+                            <th>الملخص</th>
+                            <th>الموظف</th>
+                            <th>التوقيت</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${logs.map((lg) => `
+                            <tr>
+                              <td><strong>${esc(lg.service)}</strong></td>
+                              <td><code dir="ltr" style="font-size:11.5px;">${esc(lg.action)}</code></td>
+                              <td>${renderLogStatusBadge(lg.status)}${lg.http_status ? ` <span style="font-size:11px;color:var(--text-muted);" dir="ltr">(${lg.http_status})</span>` : ''}</td>
+                              <td dir="ltr">${lg.latency_ms ? `${lg.latency_ms}ms` : '—'}</td>
+                              <td>${esc(lg.summary || '—')}</td>
+                              <td>${esc(lg.actor_name || '—')}</td>
+                              <td style="white-space:nowrap;">${esc(formatLogTime(lg.created_at))}</td>
+                            </tr>
+                          `).join('')}
+                        </tbody>
+                      </table>
+                    ` : '<div style="padding:18px;font-size:13px;color:var(--text-secondary);">لا توجد عمليات فحص أو اتصال مسجلة بعد — جرّب أي زر من مختبر الفحص أعلاه.</div>'}
+                  </div>
+                </div>
+
+                <!-- Backup & Future Modules Section -->
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">النسخ الاحتياطي ونقل البيانات والموديولات</h3></div>
+                  <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                      <p style="margin:0;font-size:13.5px;color:var(--text-secondary);max-width:650px;">يمكنك تصدير كامل قاعدة البيانات شاملة العقارات والصور والمرفقات والعقود والطلبات والمكاتب المتعاونة في ملف JSON واحد أو استعادتها في أي وقت.</p>
+                      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button type="button" id="btn-export-backup" class="btn btn-primary">تصدير نسخة احتياطية كاملة (JSON)</button>
+                        <button type="button" id="btn-import-backup" class="btn btn-outline">استيراد نسخة احتياطية</button>
+                        <input id="import-backup-input" type="file" accept=".json,application/json" class="hidden" />
+                      </div>
+                    </div>
+                    <hr style="border:none;border-top:1px solid var(--border-color);margin:2px 0;" />
+                    <div>
+                      <h4 style="margin:0 0 8px;font-size:14px;">حالة الموديولات والتكاملات في المنصة</h4>
+                      <div class="grid grid-2" style="gap:8px;">
+                        ${RE.FUTURE_MODULES.map((m) => `
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:var(--bg-surface-2);font-size:12.5px;">
+                            <div><strong>${esc(m.title)}</strong><div style="color:var(--text-muted);font-size:11.5px;">${esc(m.desc)}</div></div>
+                            <span class="badge ${String(m.status).includes('مفعّل') ? 'badge-success' : 'badge-info'}">${esc(m.status)}</span>
+                          </div>
+                        `).join('')}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          `;
+            `;
 
-          body.querySelector('#integrations-form').onsubmit = (e) => {
-            e.preventDefault();
-            s.integrations = {
-              ...s.integrations,
-              paciApiKey: body.querySelector('#int-paci-key').value.trim(),
-              paciApiEndpoint: body.querySelector('#int-paci-url').value.trim(),
-              geminiApiKey: body.querySelector('#int-gemini').value.trim(),
-              whatsappBusinessToken: body.querySelector('#int-wa-token').value.trim(),
-              whatsappPhoneId: body.querySelector('#int-wa-id').value.trim(),
-              webhookUrl: body.querySelector('#int-webhook').value.trim()
+            // Refresh status & logs handlers
+            const reloadHub = async () => {
+              const latest = await RE.adapters.refreshStatus(true);
+              if (activeTab === 'future' && document.body.contains(body)) {
+                paintFutureHub(latest);
+              }
             };
-            RE.storage.commit();
-            toast('تم حفظ إعدادات التكاملات المستقبلية', 'success');
-          };
+            body.querySelector('#btn-refresh-int-status').onclick = reloadHub;
+            body.querySelector('#btn-refresh-int-logs').onclick = reloadHub;
 
-          body.querySelector('#btn-export-backup').onclick = async () => {
-            const json = await RE.storage.exportBackup();
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `realestate-backup-${new Date().toISOString().slice(0, 10)}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-            toast('تم تنزيل النسخة الاحتياطية بنجاح', 'success');
-          };
+            // Save configuration form
+            body.querySelector('#integrations-form').onsubmit = async (e) => {
+              e.preventDefault();
+              const btn = body.querySelector('#btn-save-integrations');
+              const clearChecked = (field) => Boolean(body.querySelector(`[data-clear-secret="${field}"]`)?.checked);
+              const valOrKeep = (sel, secretField) => {
+                if (clearChecked(secretField)) return '';
+                const v = body.querySelector(sel).value.trim();
+                return v || '__KEEP__';
+              };
 
-          const importInput = body.querySelector('#import-backup-input');
-          body.querySelector('#btn-import-backup').onclick = () => importInput.click();
-          importInput.onchange = async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            try {
-              const text = await file.text();
-              await RE.storage.importBackup(text);
-              toast('تمت استعادة النسخة الاحتياطية بنجاح', 'success');
-              RE.router.go('dashboard');
-            } catch (err) {
-              toast('فشل استيراد الملف: ' + err.message, 'danger');
-            }
-          };
+              btn.disabled = true;
+              try {
+                const res = await RE.adapters.saveServerConfig({
+                  paciApiKey: valOrKeep('#int-paci-key', 'paciApiKey'),
+                  paciApiEndpoint: body.querySelector('#int-paci-url').value.trim(),
+                  geminiApiKey: valOrKeep('#int-gemini', 'geminiApiKey'),
+                  geminiModel: body.querySelector('#int-gemini-model').value,
+                  whatsappToken: valOrKeep('#int-wa-token', 'whatsappToken'),
+                  whatsappPhoneId: body.querySelector('#int-wa-id').value.trim(),
+                  whatsappSendMode: body.querySelector('#int-wa-mode').value,
+                  whatsappDefaultTemplate: body.querySelector('#int-wa-tpl').value.trim() || 'hello_world',
+                  whatsappTemplateLang: body.querySelector('#int-wa-tpl-lang').value.trim() || 'en_US',
+                  webhookUrl: body.querySelector('#int-webhook').value.trim(),
+                  webhookSecret: valOrKeep('#int-webhook-secret', 'webhookSecret')
+                });
+                if (!res || !res.ok) {
+                  toast(res?.error || 'تعذر حفظ مفاتيح التكامل في الخادم', 'danger');
+                  return;
+                }
+                toast('✓ تم حفظ إعدادات ومفاتيح التكامل في الخادم الآمن', 'success');
+                paintFutureHub(res);
+              } finally {
+                if (document.body.contains(btn)) btn.disabled = false;
+              }
+            };
+
+            // Test 1A: PACI Civil Number
+            body.querySelector('#btn-test-paci').onclick = async () => {
+              const outEl = body.querySelector('#test-paci-result');
+              const civil = body.querySelector('#test-paci-civil').value.trim();
+              outEl.classList.remove('hidden');
+              outEl.innerHTML = '⏳ جاري اختبار الرقم الآلي...';
+              const res = await RE.adapters.lookupPaciCivilNumber(civil, { isTest: true });
+              if (res.ok && res.data) {
+                const d = res.data;
+                outEl.innerHTML = `
+                  <div style="color:var(--status-success);font-weight:800;margin-bottom:4px;">✓ نجح الاستعلام (${esc(res.source)})</div>
+                  <div>العنوان: ${esc([d.governorate, d.area, d.block ? `قطعة ${d.block}` : '', d.street].filter(Boolean).join(' — ') || 'متاح عبر الرابط')}</div>
+                  ${d.lat && d.lng ? `<div dir="ltr" style="margin-top:2px;">Coords: ${esc(d.lat)}, ${esc(d.lng)}</div>` : ''}
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                    ${res.kuwaitFinderUrl ? `<a class="btn btn-outline btn-sm" href="${esc(res.kuwaitFinderUrl)}" target="_blank" rel="noopener">فتح كويت فايندر ↗</a>` : ''}
+                    ${res.googleMapsUrl ? `<a class="btn btn-outline btn-sm" href="${esc(res.googleMapsUrl)}" target="_blank" rel="noopener">فتح Google Maps ↗</a>` : ''}
+                  </div>
+                `;
+              } else {
+                outEl.innerHTML = `
+                  <div style="font-weight:700;">${esc(res.message || 'النتيجة')}${res.reason ? ` <span class="badge badge-neutral">${esc(res.reason)}</span>` : ''}</div>
+                  ${res.kuwaitFinderUrl ? `<div style="margin-top:6px;"><a class="btn btn-outline btn-sm" href="${esc(res.kuwaitFinderUrl)}" target="_blank" rel="noopener">معاينة كويت فايندر المباشر ↗</a></div>` : ''}
+                `;
+              }
+            };
+
+            // Test 1B: Kuwait Address Geocoding
+            body.querySelector('#btn-test-geo').onclick = async () => {
+              const outEl = body.querySelector('#test-paci-result');
+              const q = body.querySelector('#test-geo-area').value.trim();
+              if (!q) return toast('أدخل منطقة أو عنواناً للاختبار', 'warning');
+              outEl.classList.remove('hidden');
+              outEl.innerHTML = '⏳ جاري جلب إحداثيات العنوان من خرائط الكويت...';
+              const res = await RE.adapters.geocodeKuwaitAddress({ query: q }, { isTest: true });
+              if (res && res.ok) {
+                outEl.innerHTML = `
+                  <div style="color:var(--status-success);font-weight:800;margin-bottom:4px;">✓ تم جلب الإحداثيات (${esc(res.source)}${res.latencyMs ? ` • ${res.latencyMs}ms` : ''})</div>
+                  <div>${esc(res.displayName || q)}</div>
+                  <div dir="ltr" style="margin-top:2px;">lat: ${esc(res.lat)}, lng: ${esc(res.lng)}</div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                    <a class="btn btn-outline btn-sm" href="${esc(res.googleMapsUrl)}" target="_blank" rel="noopener">Google Maps ↗</a>
+                    <a class="btn btn-outline btn-sm" href="${esc(res.kuwaitFinderUrl)}" target="_blank" rel="noopener">Kuwait Finder ↗</a>
+                  </div>
+                `;
+              } else {
+                outEl.innerHTML = `<div style="color:var(--status-danger);">${esc(res?.message || 'تعذر جلب الإحداثيات')}</div>`;
+              }
+            };
+
+            // Test 2: Gemini AI Search
+            body.querySelector('#btn-test-gemini').onclick = async () => {
+              const outEl = body.querySelector('#test-gemini-result');
+              const q = body.querySelector('#test-gemini-query').value.trim();
+              if (!q) return toast('أدخل استعلام البحث للاختبار', 'warning');
+              outEl.classList.remove('hidden');
+              outEl.innerHTML = '⏳ جاري التحليل الذكي...';
+              const reply = await RE.adapters.askGeminiRecommendation(q, { isTest: true });
+              const badge = reply.mode === 'gemini_live'
+                ? `<span class="badge badge-success">✨ Gemini AI (${esc(reply.modelUsed)}) • ${reply.latencyMs}ms</span>`
+                : `<span class="badge badge-info">🧠 المحلل الذكي المحلي</span>`;
+              outEl.innerHTML = `
+                <div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${badge}
+                  <span style="color:var(--text-muted);">${reply.properties?.length || 0} عقار مطابق</span>
+                </div>
+                ${reply.serverError ? `<div style="color:#b45309;font-size:11.5px;margin-bottom:4px;">تنبيه خادم Gemini: ${esc(reply.serverError)}</div>` : ''}
+                <div style="font-weight:700;line-height:1.5;">${esc(reply.summary)}</div>
+                ${reply.properties?.length ? `
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                    ${reply.properties.map((p) => `<button type="button" class="btn btn-outline btn-sm" data-test-open-prop="${esc(p.id)}"><span class="code-chip" style="font-size:10.5px;">${esc(p.code)}</span> ${esc(p.area || p.typeLabel)}</button>`).join('')}
+                  </div>
+                ` : ''}
+              `;
+              outEl.querySelectorAll('[data-test-open-prop]').forEach((b) => {
+                b.onclick = () => RE.ui.openPropertyDetailModal(b.dataset.testOpenProp);
+              });
+            };
+
+            // Test 3A: WhatsApp Cloud API
+            body.querySelector('#btn-test-wa-cloud').onclick = async () => {
+              const outEl = body.querySelector('#test-wa-result');
+              const phone = body.querySelector('#test-wa-phone').value.trim();
+              const sendType = body.querySelector('#test-wa-type').value;
+              const message = body.querySelector('#test-wa-msg').value.trim();
+              outEl.classList.remove('hidden');
+              outEl.innerHTML = '⏳ جاري اختبار WhatsApp Business Cloud API...';
+              const res = await RE.adapters.sendWhatsAppMessage(phone, message, {
+                forceCloudApi: true,
+                noFallbackOpen: true,
+                silent: true,
+                sendType,
+                isTest: true
+              });
+              if (res && res.ok && res.mode === 'cloud_api') {
+                outEl.innerHTML = `
+                  <div style="color:var(--status-success);font-weight:800;">✓ تم الإرسال عبر Meta Cloud API (${res.latencyMs || 0}ms)</div>
+                  <div dir="ltr" style="margin-top:2px;">To: ${esc(res.normalizedPhone)} • Message ID: ${esc(res.messageId || 'accepted')}</div>
+                `;
+              } else {
+                const normalized = res?.normalizedPhone || RE.adapters.normalizeKuwaitPhone(phone);
+                outEl.innerHTML = `
+                  <div style="font-weight:700;color:${res?.reason === 'not_configured' ? 'var(--text-primary)' : 'var(--status-danger)'};">
+                    ${esc(res?.error || res?.message || 'Cloud API غير مهيأ — يمكنك الإرسال مباشرة عبر wa.me')}
+                  </div>
+                  <div dir="ltr" style="margin-top:4px;font-size:11.5px;color:var(--text-secondary);">Normalized: +${esc(normalized)}</div>
+                  ${res?.url ? `<div style="margin-top:6px;"><a class="btn btn-whatsapp btn-sm" href="${esc(res.url)}" target="_blank" rel="noopener">فتح رابط wa.me التجريبي ↗</a></div>` : ''}
+                `;
+              }
+            };
+
+            // Test 3B: WhatsApp wa.me preview
+            body.querySelector('#btn-test-wa-me').onclick = () => {
+              const outEl = body.querySelector('#test-wa-result');
+              const phone = body.querySelector('#test-wa-phone').value.trim();
+              const message = body.querySelector('#test-wa-msg').value.trim();
+              const normalized = RE.adapters.normalizeKuwaitPhone(phone);
+              const waUrl = RE.adapters.buildWaMeUrl(normalized, message);
+              outEl.classList.remove('hidden');
+              outEl.innerHTML = `
+                <div style="font-weight:700;">رابط واتساب الموحد لدولة الكويت جاهز:</div>
+                <div dir="ltr" style="margin:4px 0;word-break:break-all;font-size:11.5px;color:var(--text-secondary);">${esc(waUrl)}</div>
+                <a class="btn btn-whatsapp btn-sm" href="${esc(waUrl)}" target="_blank" rel="noopener">فتح المحادثة في نافذة جديدة ↗</a>
+              `;
+            };
+
+            // Test 4: Webhook
+            body.querySelector('#btn-test-webhook').onclick = async () => {
+              const outEl = body.querySelector('#test-webhook-result');
+              outEl.textContent = '⏳ جاري إرسال حدث الاختبار...';
+              const res = await RE.adapters.dispatchWebhook('integration.test', {
+                company: s.companyName,
+                testedAt: new Date().toISOString()
+              }, { isTest: true });
+              if (!res) {
+                outEl.innerHTML = '<span style="color:var(--status-danger);">يتطلب الاتصال السحابي لاختبار Webhook</span>';
+              } else if (res.ok) {
+                outEl.innerHTML = `<span style="color:var(--status-success);font-weight:700;">✓ استجاب خادم Webhook بنجاح (HTTP ${res.status} • ${res.latencyMs || 0}ms)</span>`;
+              } else {
+                outEl.innerHTML = `<span style="color:#b45309;">${esc(res.message || res.error || `HTTP ${res.status || 0}`)}</span>`;
+              }
+            };
+
+            // Export / Import Backup (preserved)
+            body.querySelector('#btn-export-backup').onclick = async () => {
+              const json = await RE.storage.exportBackup();
+              const blob = new Blob([json], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `realestate-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              toast('تم تنزيل النسخة الاحتياطية بنجاح', 'success');
+            };
+
+            const importInput = body.querySelector('#import-backup-input');
+            body.querySelector('#btn-import-backup').onclick = () => importInput.click();
+            importInput.onchange = async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              try {
+                const text = await file.text();
+                await RE.storage.importBackup(text);
+                toast('تمت استعادة النسخة الاحتياطية بنجاح', 'success');
+                RE.router.go('dashboard');
+              } catch (err) {
+                toast('فشل استيراد الملف: ' + err.message, 'danger');
+              }
+            };
+          }
+
+          paintFutureHub(RE.adapters.getCachedStatus?.());
+          if (RE.cloud?.isReady?.()) {
+            RE.adapters.refreshStatus?.(true).then((fresh) => {
+              if (activeTab === 'future' && document.body.contains(body)) {
+                paintFutureHub(fresh);
+              }
+            }).catch(() => {});
+          }
         }
       }
 

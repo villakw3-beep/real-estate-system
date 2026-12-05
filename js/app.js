@@ -332,6 +332,7 @@
     RE.notifications.initListeners();
     if (RE.auth.isAuthenticated()) {
       RE.notifications.checkExpiringListings();
+      RE.adapters?.refreshStatus?.().catch(() => {});
     }
 
     applySettingsToDOM();
@@ -375,6 +376,7 @@
         applySettingsToDOM();
         updateNotificationUI();
         RE.notifications.checkExpiringListings();
+        RE.adapters?.refreshStatus?.(true).catch(() => {});
       }
     });
     RE.bus.on('*', ({ event, payload }) => RE.adapters.dispatchWebhook(event, payload));

@@ -545,11 +545,12 @@
 
   // Future Expansion Blueprint Registry (Ready to attach modules without rebuilding DB or UI)
   RE.FUTURE_MODULES = [
-    { id: 'mobile_app', title: 'تطبيق الجوال (iOS / Android)', desc: 'نقاط مزامنة JSON API جاهزة عبر طبقة DataAdapter', status: 'جاهز للربط' },
-    { id: 'whatsapp_business', title: 'ربط WhatsApp Business API', desc: 'إرسال العروض والتنبيهات الآلية مباشرة من النظام', status: 'واجهة Adapter مفعّلة' },
-    { id: 'gemini_ai', title: 'مساعد Gemini AI للبحث والتوصيات', desc: 'تحليل أوصاف العقارات والبحث الدلالي الذكي', status: 'واجهة Adapter مفعّلة' },
-    { id: 'google_maps', title: 'تكامل Google Maps SDK المتقدم', desc: 'رسم الحدود والبحث المكاني المتقدم', status: 'مربوط بالروابط والإحداثيات' },
-    { id: 'marketing_sync', title: 'أنظمة التسويق العقاري والرسائل الجماعية', desc: 'تصدير XML/JSON للبوابات العقارية وحملات البث', status: 'مهيأ هيكلياً' },
-    { id: 'contracts', title: 'إدارة العقود والسماسرة والمبيعات والإيجارات', desc: 'سجلات العقود والعمولات والتوزيع والمزامنة السحابية', status: 'مفعّل ✓' }
+    { id: 'paci_gis', title: 'الرقم الآلي PACI وتحديد الإحداثيات الذكي', desc: 'التحقق من الرقم الآلي (8 أرقام) وجلب إحداثيات مناطق الكويت تلقائياً', status: 'مفعّل ✓' },
+    { id: 'whatsapp_business', title: 'ربط WhatsApp Business API', desc: 'إرسال العروض والقوالب عبر Meta Cloud API أو روابط wa.me التلقائية', status: 'مفعّل ✓' },
+    { id: 'gemini_ai', title: 'مساعد Gemini AI للبحث والتوصيات', desc: 'تحليل طلبات العملاء وتوليد الوصف التسويقي عبر بوابة الخادم الآمنة', status: 'مفعّل ✓' },
+    { id: 'google_maps', title: 'تكامل Google Maps و Kuwait Finder', desc: 'تحويل العنوان لإحداثيات وروابط خرائط دقيقة تلقائياً', status: 'مفعّل ✓' },
+    { id: 'contracts', title: 'إدارة العقود والسماسرة والمبيعات والإيجارات', desc: 'سجلات العقود والعمولات والتوزيع والمزامنة السحابية', status: 'مفعّل ✓' },
+    { id: 'mobile_app', title: 'تطبيق الجوال والربط الخارجي (Webhook)', desc: 'إرسال أحداث المنصة وتصدير JSON عبر بوابة موقّعة', status: 'جاهز للربط' },
+    { id: 'marketing_sync', title: 'أنظمة التسويق العقاري والرسائل الجماعية', desc: 'تصدير XML/JSON للبوابات العقارية وحملات البث', status: 'مهيأ هيكلياً' }
   ];
 })(window);

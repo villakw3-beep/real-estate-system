@@ -871,9 +871,11 @@
           }
           if (d.kuwaitFinderUrl) kuwaitFinderUrl = d.kuwaitFinderUrl;
           paciStatusKind = 'success';
-          paciStatusMsg = '✓ تم استخراج بيانات العنوان والإحداثيات ورابط Google Maps تلقائياً عبر PACI';
+          paciStatusMsg = res.source === 'company_registry'
+            ? (res.message || `✓ الرقم الآلي مسجل على العقار ${res.existingCode || ''} — تم تعبئة العنوان والإحداثيات`)
+            : '✓ تم استخراج بيانات العنوان والإحداثيات ورابط Google Maps تلقائياً عبر PACI';
           markDirty();
-          toast(paciStatusMsg, 'success');
+          toast(paciStatusMsg, res.source === 'company_registry' ? 'info' : 'success');
           renderGroup2();
           return;
         }
@@ -958,6 +960,9 @@
                 </button>
                 <button type="button" id="btn-query-kfinder" class="btn btn-accent">
                   <span>🔍 استعلام في كويت فايندر</span>
+                </button>
+                <button type="button" id="btn-geocode-address" class="btn btn-outline">
+                  <span>🛰 جلب إحداثيات العنوان تلقائياً</span>
                 </button>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1090,6 +1095,52 @@
         };
 
         host.querySelector('#btn-open-map-picker').onclick = openMapPickerModal;
+
+        const geocodeBtn = host.querySelector('#btn-geocode-address');
+        if (geocodeBtn) {
+          geocodeBtn.onclick = async () => {
+            if (formLocked) return toast('اضغط «تعديل البيانات» أولاً لتفعيل التعديل', 'info');
+            if (!area && !governorate) {
+              return toast('اختر المحافظة والمنطقة أولاً لجلب الإحداثيات', 'warning');
+            }
+            geocodeBtn.disabled = true;
+            const prevHtml = geocodeBtn.innerHTML;
+            geocodeBtn.innerHTML = '<span>⏳ جاري جلب الإحداثيات...</span>';
+            try {
+              const res = await RE.adapters.geocodeKuwaitAddress({
+                governorate,
+                area,
+                block,
+                avenue,
+                street,
+                plotNumber
+              });
+              if (res && res.ok && res.lat && res.lng) {
+                lat = res.lat;
+                lng = res.lng;
+                googleMapsUrl = res.googleMapsUrl || RE.adapters.buildExactGoogleMapsUrl(lat, lng);
+                if (!kuwaitFinderUrl && res.kuwaitFinderUrl) {
+                  kuwaitFinderUrl = res.kuwaitFinderUrl;
+                }
+                markDirty();
+                toast(
+                  res.source === 'nominatim_kw'
+                    ? `✓ تم تحديد الإحداثيات بدقة (${lat}, ${lng})`
+                    : `✓ تم اعتماد إحداثيات مركز ${area || governorate} (${lat}, ${lng})`,
+                  'success'
+                );
+                renderGroup2();
+              } else {
+                toast('تعذر جلب الإحداثيات تلقائياً — يمكنك تحديدها يدوياً من الخريطة', 'warning');
+              }
+            } finally {
+              if (document.body.contains(geocodeBtn)) {
+                geocodeBtn.disabled = false;
+                geocodeBtn.innerHTML = prevHtml;
+              }
+            }
+          };
+        }
 
         // Photo Gallery Logic
         const photoGrid = host.querySelector('#photo-sortable-grid');
@@ -1632,14 +1683,46 @@
         div.style.marginTop = '16px';
         div.innerHTML = `
           <div class="field">
-            <label>ملاحظات إضافية <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
-            <textarea id="pf-additional-notes" class="textarea" style="min-height:68px;" placeholder="أضف أي ملاحظات أو تفاصيل إضافية تخص العقار...">${esc(additionalNotes)}</textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <label style="margin:0;">ملاحظات إضافية والوصف التسويقي <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
+              <button type="button" id="btn-ai-describe" class="btn btn-outline btn-sm">✨ صياغة وصف تسويقي بالذكاء الاصطناعي</button>
+            </div>
+            <textarea id="pf-additional-notes" class="textarea" style="min-height:86px;" placeholder="أضف أي ملاحظات أو تفاصيل إضافية تخص العقار...">${esc(additionalNotes)}</textarea>
           </div>
         `;
-        div.querySelector('#pf-additional-notes').oninput = (e) => {
+        const notesEl = div.querySelector('#pf-additional-notes');
+        notesEl.oninput = (e) => {
           additionalNotes = e.target.value;
           markDirty();
         };
+        const aiDescBtn = div.querySelector('#btn-ai-describe');
+        if (aiDescBtn) {
+          aiDescBtn.onclick = async () => {
+            if (formLocked) return toast('اضغط «تعديل البيانات» أولاً لتفعيل التعديل', 'info');
+            aiDescBtn.disabled = true;
+            const origText = aiDescBtn.textContent;
+            aiDescBtn.textContent = '⏳ جاري صياغة الوصف...';
+            try {
+              const res = await RE.adapters.generatePropertyMarketingCopy(buildSnapshotProperty());
+              if (res && res.text) {
+                additionalNotes = res.text;
+                notesEl.value = res.text;
+                markDirty();
+                toast(
+                  res.mode === 'gemini_live'
+                    ? `✓ تمت صياغة الوصف التسويقي عبر Gemini AI (${res.modelUsed || '3.8-flash'})`
+                    : '✓ تمت صياغة الوصف التسويقي الذكي من بيانات العقار',
+                  'success'
+                );
+              }
+            } finally {
+              if (document.body.contains(aiDescBtn)) {
+                aiDescBtn.disabled = false;
+                aiDescBtn.textContent = origText;
+              }
+            }
+          };
+        }
         host.appendChild(div);
       }
 
