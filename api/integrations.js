@@ -708,13 +708,26 @@ async function handleGeocodeKuwait(body, caller) {
   const deduped = Array.from(new Set(queries));
   for (const q of deduped) {
     try {
-      const searchUrl = `https://nominatim.openstreetmap.org/search?countrycodes=kw&format=jsonv2&limit=3&accept-language=ar&q=${encodeURIComponent(q)}`;
+      const searchUrl = `https://nominatim.openstreetmap.org/search?countrycodes=kw&format=jsonv2&limit=5&accept-language=ar&q=${encodeURIComponent(q)}`;
       const resp = await fetchWithTimeout(searchUrl, { method: 'GET', headers }, 9000);
       if (!resp.ok) continue;
       const list = await resp.json().catch(() => []);
       if (!Array.isArray(list) || !list.length) continue;
 
-      for (const hit of list) {
+      const adminSet = new Set(['place', 'boundary', 'highway', 'residential', 'landuse']);
+      const poiSet = new Set(['amenity', 'shop', 'office']);
+      const rankCategory = (item) => {
+        const cat = String(item?.category || item?.class || '').toLowerCase();
+        if (adminSet.has(cat)) return 2;
+        if (poiSet.has(cat)) return 0;
+        return 1;
+      };
+      const ranked = list
+        .map((hit, idx) => ({ hit, idx, rank: rankCategory(hit) }))
+        .sort((a, b) => (b.rank - a.rank) || (a.idx - b.idx))
+        .map((x) => x.hit);
+
+      for (const hit of ranked) {
         const lat = Number(parseFloat(hit.lat).toFixed(6));
         const lng = Number(parseFloat(hit.lon).toFixed(6));
         if (!isInsideKuwait(lat, lng)) continue;

@@ -44,15 +44,17 @@
   }
 
   function parseArabicMoneyPhrases(normQuery) {
-    let q = normQuery
-      .replace(/\bمليون\s*ونصف?\b/g, ' 1500000 ')
-      .replace(/\bمليون\s*وربع\b/g, ' 1250000 ')
-      .replace(/\bنصف?\s*مليون\b/g, ' 500000 ')
-      .replace(/\bمليونين\b/g, ' 2000000 ')
-      .replace(/\bمليون\b/g, ' 1000000 ');
-
-    q = q.replace(/(\d+(?:\.\d+)?)\s*(?:1000000|مليون)/g, (_, num) => ` ${Math.round(parseFloat(num) * 1000000)} `);
-    q = q.replace(/(\d+(?:\.\d+)?)\s*(?:الف|k)\b/g, (_, num) => ` ${Math.round(parseFloat(num) * 1000)} `);
+    let q = ` ${normQuery} `;
+    q = q.replace(/(\d+(?:\.\d+)?)\s*مليون(?=\s|$)/g, (_, num) => ` ${Math.round(parseFloat(num) * 1000000)} `);
+    q = q.replace(/(\d+(?:\.\d+)?)\s*(?:الف|الاف|k)(?=\s|$)/g, (_, num) => ` ${Math.round(parseFloat(num) * 1000)} `);
+    q = q
+      .replace(/(?:^|\s)مليون\s*ونصف?(?=\s|$)/g, ' 1500000 ')
+      .replace(/(?:^|\s)مليون\s*وربع(?=\s|$)/g, ' 1250000 ')
+      .replace(/(?:^|\s)نصف?\s*مليون(?=\s|$)/g, ' 500000 ')
+      .replace(/(?:^|\s)مليونين(?=\s|$)/g, ' 2000000 ')
+      .replace(/(?:^|\s)مليون(?=\s|$)/g, ' 1000000 ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
     let minPrice = null;
     let maxPrice = null;
