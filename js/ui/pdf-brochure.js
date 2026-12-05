@@ -109,29 +109,33 @@
     return sanitizeFileName(parts.join(' '));
   }
 
+  function imgCorsAttr(url) {
+    return /^https?:\/\//i.test(String(url || '')) ? ' crossorigin="anonymous"' : '';
+  }
+
   function buildGalleryHtml(photos, esc) {
     if (!photos.length) return '';
     if (photos.length === 1) {
       return `
         <div class="a4-gallery a4-gallery-1">
-          <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
+          <div class="a4-main-photo"><img src="${photos[0].url}"${imgCorsAttr(photos[0].url)} alt="${esc(photos[0].id)}" /></div>
         </div>
       `;
     }
     if (photos.length === 2) {
       return `
         <div class="a4-gallery a4-gallery-2">
-          <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
-          <div class="a4-main-photo"><img src="${photos[1].url}" alt="${esc(photos[1].id)}" /></div>
+          <div class="a4-main-photo"><img src="${photos[0].url}"${imgCorsAttr(photos[0].url)} alt="${esc(photos[0].id)}" /></div>
+          <div class="a4-main-photo"><img src="${photos[1].url}"${imgCorsAttr(photos[1].url)} alt="${esc(photos[1].id)}" /></div>
         </div>
       `;
     }
     return `
       <div class="a4-gallery a4-gallery-3">
-        <div class="a4-main-photo"><img src="${photos[0].url}" alt="${esc(photos[0].id)}" /></div>
+        <div class="a4-main-photo"><img src="${photos[0].url}"${imgCorsAttr(photos[0].url)} alt="${esc(photos[0].id)}" /></div>
         <div class="a4-sub-photos">
-          <div class="a4-sub-photo"><img src="${photos[1].url}" alt="${esc(photos[1].id)}" /></div>
-          <div class="a4-sub-photo"><img src="${photos[2].url}" alt="${esc(photos[2].id)}" /></div>
+          <div class="a4-sub-photo"><img src="${photos[1].url}"${imgCorsAttr(photos[1].url)} alt="${esc(photos[1].id)}" /></div>
+          <div class="a4-sub-photo"><img src="${photos[2].url}"${imgCorsAttr(photos[2].url)} alt="${esc(photos[2].id)}" /></div>
         </div>
       </div>
     `;
@@ -168,7 +172,7 @@
       : [];
 
     const logoHtml = settings.logoDataUrl
-      ? `<img src="${settings.logoDataUrl}" alt="${esc(settings.companyName)}" />`
+      ? `<img src="${settings.logoDataUrl}"${imgCorsAttr(settings.logoDataUrl)} alt="${esc(settings.companyName)}" />`
       : `<span>${esc((settings.companyName || 'ف').charAt(0))}</span>`;
 
     const gmaps = RE.adapters.buildGoogleMapsUrl(prop);
@@ -368,30 +372,65 @@
     } catch (_) {}
   }
 
-  async function rasterizeSvgImages(rootEl) {
+  function svgSourceToPngDataUrl(srcUrl) {
+    return new Promise((resolve) => {
+      const loader = new Image();
+      loader.crossOrigin = 'anonymous';
+      loader.onload = () => {
+        try {
+          const w = loader.naturalWidth || 900;
+          const h = loader.naturalHeight || 600;
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(loader, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/png'));
+        } catch (_) {
+          resolve(null);
+        }
+      };
+      loader.onerror = () => resolve(null);
+      loader.src = srcUrl;
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result || null);
+      reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function prepareImagesForCanvas(rootEl) {
     const imgs = Array.from(rootEl.querySelectorAll('img'));
-    await Promise.all(imgs.map((img) => {
+    await Promise.all(imgs.map(async (img) => {
       const src = img.getAttribute('src') || '';
-      if (!src.startsWith('data:image/svg+xml')) return Promise.resolve();
-      return new Promise((resolve) => {
-        const loader = new Image();
-        loader.crossOrigin = 'anonymous';
-        loader.onload = () => {
-          try {
-            const w = loader.naturalWidth || 900;
-            const h = loader.naturalHeight || 600;
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(loader, 0, 0, w, h);
-            img.setAttribute('src', canvas.toDataURL('image/png'));
-          } catch (_) {}
-          resolve();
-        };
-        loader.onerror = () => resolve();
-        loader.src = src;
-      });
+      if (!src) return;
+      try {
+        if (src.startsWith('data:image/svg+xml')) {
+          const pngUrl = await svgSourceToPngDataUrl(src);
+          if (pngUrl) img.setAttribute('src', pngUrl);
+        } else if (/^(https?:|blob:)/i.test(src)) {
+          const resp = await fetch(src, { mode: 'cors' });
+          if (!resp.ok) return;
+          const blob = await resp.blob();
+          if ((blob.type || '').includes('svg') || /\.svg(\?|$)/i.test(src)) {
+            const objUrl = URL.createObjectURL(blob);
+            try {
+              const pngUrl = await svgSourceToPngDataUrl(objUrl);
+              if (pngUrl) img.setAttribute('src', pngUrl);
+            } finally {
+              URL.revokeObjectURL(objUrl);
+            }
+          } else {
+            const dataUrl = await blobToDataUrl(blob);
+            if (dataUrl) img.setAttribute('src', dataUrl);
+          }
+        }
+      } catch (_) {}
     }));
   }
 
@@ -471,13 +510,13 @@
 
     try {
       const sheetEl = sandboxWrap.querySelector('.a4-sheet');
-      await rasterizeSvgImages(sheetEl);
+      await prepareImagesForCanvas(sheetEl);
       await waitForImagesAndFonts(document);
 
       const canvas = await global.html2canvas(sheetEl, {
         scale: 2,
         useCORS: true,
-        allowTaint: true,
+        allowTaint: false,
         backgroundColor: '#ffffff',
         width: 794,
         windowWidth: 794

@@ -29,6 +29,22 @@ function sanitizePublicSettings(row) {
 
 function redactPropertyForPartner(row, vis = {}) {
   const p = { ...(row.data || {}), id: row.id, code: row.code, typeId: row.type_id, status: row.status };
+  const rawPhotos = Array.isArray(p.photos) ? p.photos : [];
+  const allowedPhotos = vis.showPhotos === false
+    ? []
+    : (Array.isArray(vis.selectedPhotoIds)
+        ? rawPhotos.filter((id) => vis.selectedPhotoIds.includes(id))
+        : rawPhotos);
+  const mainPhotoId = vis.showPhotos === false
+    ? ''
+    : (p.mainPhotoId && allowedPhotos.includes(p.mainPhotoId) ? p.mainPhotoId : (allowedPhotos[0] || ''));
+
+  const showAddr = vis.showAddress !== false;
+  const showMap = vis.showMap !== false;
+  const showPrice = vis.showPrice !== false;
+  const showSpecs = vis.showSpecs !== false;
+  const showNotes = vis.showNotes !== false;
+
   const safe = {
     id: p.id,
     code: p.code,
@@ -38,26 +54,33 @@ function redactPropertyForPartner(row, vis = {}) {
     status: p.status,
     governorate: p.governorate || row.governorate || '',
     area: p.area || row.area || '',
-    block: vis.showAddress !== false ? (p.block || '') : '',
-    avenue: vis.showAddress !== false ? (p.avenue || '') : '',
-    street: vis.showAddress !== false ? (p.street || '') : '',
-    buildingNumber: vis.showAddress !== false ? (p.buildingNumber || '') : '',
-    civilNumber: vis.showAddress !== false ? (p.civilNumber || row.civil_number || '') : '',
-    lat: vis.showMap !== false ? p.lat : null,
-    lng: vis.showMap !== false ? p.lng : null,
-    googleMapsUrl: vis.showMap !== false && vis.showAddress !== false ? (p.googleMapsUrl || '') : '',
+    block: showAddr ? (p.block || '') : '',
+    avenue: showAddr ? (p.avenue || '') : '',
+    street: showAddr ? (p.street || '') : '',
+    buildingNumber: showAddr ? (p.buildingNumber || '') : '',
+    plotNumber: showAddr ? (p.plotNumber || p.buildingNumber || '') : '',
+    civilNumber: showAddr ? (p.civilNumber || row.civil_number || '') : '',
+    locationText: showAddr ? (p.locationText || '') : '',
+    lat: showMap ? p.lat : null,
+    lng: showMap ? p.lng : null,
+    googleMapsUrl: showMap && showAddr ? (p.googleMapsUrl || '') : '',
+    kuwaitFinderUrl: showMap && showAddr ? (p.kuwaitFinderUrl || '') : '',
     size: p.size || row.size || 0,
-    sitePosition: p.sitePosition || '',
-    frontageWidth: p.frontageWidth || '',
-    dimensions: p.dimensions || '',
-    offerMode: vis.showPrice !== false ? p.offerMode : '',
-    offerAmount: vis.showPrice !== false ? p.offerAmount : null,
-    price: vis.showPrice !== false ? (p.price ?? row.price ?? 0) : 0,
-    specs: p.specs || {},
-    revenue: vis.showPrice !== false ? (p.revenue || {}) : {},
-    notes: vis.showNotes !== false ? (p.notes || '') : '',
-    description: vis.showNotes !== false ? (p.description || '') : '',
-    photos: vis.showPhotos !== false ? (Array.isArray(p.photos) ? p.photos : []) : [],
+    sitePosition: showSpecs ? (p.sitePosition || '') : '',
+    frontageLength: showSpecs ? (p.frontageLength ?? '') : '',
+    depth: showSpecs ? (p.depth ?? '') : '',
+    frontageWidth: showSpecs ? (p.frontageWidth || '') : '',
+    dimensions: showSpecs ? (p.dimensions || '') : '',
+    siteNotes: showSpecs ? (p.siteNotes || '') : '',
+    offerMode: showPrice ? p.offerMode : '',
+    offerAmount: showPrice ? p.offerAmount : null,
+    price: showPrice ? (p.price ?? row.price ?? 0) : 0,
+    specs: showSpecs ? (p.specs || {}) : {},
+    revenue: showPrice ? (p.revenue || {}) : {},
+    notes: showNotes ? (p.notes || '') : '',
+    description: showNotes ? (p.description || '') : '',
+    photos: allowedPhotos,
+    mainPhotoId,
     videos: vis.showPhotos !== false ? (Array.isArray(p.videos) ? p.videos : []) : [],
     createdAt: p.createdAt || row.created_at
   };

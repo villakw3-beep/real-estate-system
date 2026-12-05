@@ -128,9 +128,10 @@
     if (!global.navigator || global.navigator.onLine === false) return true;
     const msg = String(err?.message || err || '').toLowerCase();
     return msg.includes('failed to fetch')
+      || msg.includes('load failed')
+      || msg.includes('fetch error')
       || msg.includes('networkerror')
       || msg.includes('network request failed')
-      || msg.includes('fetch')
       || msg.includes('timeout')
       || msg.includes('aborted');
   }

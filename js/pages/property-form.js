@@ -222,6 +222,7 @@
         const showSiteProps = typeCfg.showSiteProps !== false;
         const showSpecs = typeCfg.showSpecs !== false;
         const allTypes = typesList();
+        const lockSavedType = isEditingSaved && allTypes.some((x) => x.id === selectedTypeId);
         const previewCode = isEditingSaved
           ? editProp.code
           : (editProp?.isDraft ? 'مسودة غير مرقمة' : RE.numbering.previewNextCode(selectedTypeId).code);
@@ -262,7 +263,7 @@
                       type="button"
                       class="pf-type-tile ${t.id === selectedTypeId ? 'active' : ''}"
                       data-select-type="${esc(t.id)}"
-                      ${isEditingSaved && t.id !== selectedTypeId ? 'disabled title="لا يمكن تغيير نوع عقار تم ترقيمه مسبقاً"' : ''}>
+                      ${lockSavedType && t.id !== selectedTypeId ? 'disabled title="لا يمكن تغيير نوع عقار تم ترقيمه مسبقاً"' : ''}>
                       <span class="pf-type-icon">${RE.getTypeIconSvg(t.icon)}</span>
                       <span class="pf-type-label">${esc(t.label)}</span>
                     </button>
