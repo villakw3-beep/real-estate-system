@@ -477,7 +477,62 @@
         }
       ];
 
-      state.codeCounters = { H: 1, L: 1, B: 1, M: 1, AP: 1, SH: 1, O: 0 };
+      state.codeCounters = { H: 1, L: 1, B: 1, M: 1, AP: 1, SH: 1, O: 0, CN: 1 };
+
+      // Sample Contract
+      state.contracts = [
+        {
+          id: 'cnt_1',
+          code: 'CN-0001',
+          dealType: 'rent',
+          status: 'completed',
+          collectionStatus: 'collected',
+          contractDate: isoDaysAgo(10).slice(0, 10),
+          referenceNo: 'BK-2026-001',
+          propertyId: 'prop_6',
+          propertyCode: 'SH-0001',
+          propertyTitle: 'SH-0001 • محل - حولي',
+          requestId: '',
+          firstPartyName: 'شركة النخبة العقارية (المالك)',
+          firstPartyPhone: '22448800',
+          firstPartyCivil: '',
+          secondPartyName: 'مؤسسة مذاق للضيافة',
+          secondPartyPhone: '97711223',
+          secondPartyCivil: '',
+          dealAmount: 13200,
+          monthlyRent: 1100,
+          leaseMonths: 12,
+          commissionMode: 'percent',
+          rentCommissionMode: 'one_month',
+          commissionRate: 0,
+          fixedCommission: 0,
+          commissionPayer: 'buyer',
+          partnerType: 'partner_office',
+          partnerId: 'prt_2',
+          externalBrokerId: '',
+          partnerName: 'شركة المدار للوساطة العقارية',
+          partnerSplitMode: 'percent',
+          partnerSplitPercent: 50,
+          partnerFixedAmount: 0,
+          partnerShare: 550,
+          marketerId: 'usr_broker',
+          marketerName: 'خالد الدوسري',
+          marketerSplitMode: 'percent',
+          marketerSharePercent: 20,
+          marketerFixedAmount: 0,
+          marketerShare: 110,
+          grossCommission: 1100,
+          officeNetShare: 440,
+          collectedAmount: 1100,
+          remainingAmount: 0,
+          paymentNotes: 'تم تحصيل كامل العمولة بشيك مصدق ومناصفة الشريك.',
+          notes: 'عقد إيجار تجاري سنوي — شهر كامل عمولة مناصفة 50% مع شركة المدار.',
+          enteredByUserId: 'usr_admin',
+          enteredByName: 'أحمد المنصور',
+          createdAt: isoDaysAgo(10),
+          updatedAt: isoDaysAgo(10)
+        }
+      ];
 
       // Client Requests
       state.requests = [

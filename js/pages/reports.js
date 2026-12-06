@@ -56,6 +56,16 @@
         .map(([label, value]) => ({ label, value, color: '#0369a1' }));
 
       const totalPortfolioValue = props.reduce((s, p) => s + Number(p.price || 0), 0);
+      const validContracts = (state.contracts || []).filter((c) => c.status !== 'draft' && c.status !== 'cancelled');
+      const saleContracts = validContracts.filter((c) => c.dealType === 'sale');
+      const rentContracts = validContracts.filter((c) => c.dealType === 'rent');
+      const totalDealsVolume = validContracts.reduce((s, c) => s + Number(c.dealAmount || 0), 0);
+      const totalGrossComm = validContracts.reduce((s, c) => s + Number(c.grossCommission || 0), 0);
+      const totalOfficeNet = validContracts.reduce((s, c) => s + Number(c.officeNetShare || 0), 0);
+      const totalPartnerShare = validContracts.reduce((s, c) => s + Number(c.partnerShare || 0), 0);
+      const totalMarketerShare = validContracts.reduce((s, c) => s + Number(c.marketerShare || 0), 0);
+      const totalCollectedComm = validContracts.reduce((s, c) => s + Number(c.collectedAmount || 0), 0);
+      const totalPendingComm = Math.max(0, totalGrossComm - totalCollectedComm);
 
       container.innerHTML = `
         <div class="grid grid-4" style="margin-bottom:20px;">
@@ -92,6 +102,34 @@
             <div class="kpi-icon">${icon('handshake')}</div>
           </div>
         </div>
+
+        ${RE.auth.can('contracts.view') ? `
+          <div class="card" style="margin-bottom:20px;">
+            <div class="card-header">
+              <h3 class="card-title">${icon('contract')} التقارير المالية — العقود والصفقات والعمولات</h3>
+              <button type="button" id="rep-open-contracts" class="btn btn-outline btn-sm">فتح سجل العقود</button>
+            </div>
+            <div class="card-body">
+              <div class="comm-stat-grid">
+                <div class="comm-stat-item">
+                  <span>إجمالي الصفقات المبرمة (${validContracts.length})</span>
+                  <strong>${formatPrice(totalDealsVolume)}</strong>
+                  <span style="font-size:11px;">بيع: ${saleContracts.length} • إيجار: ${rentContracts.length}</span>
+                </div>
+                <div class="comm-stat-item">
+                  <span>إجمالي العمولات المستحقة</span>
+                  <strong>${formatPrice(totalGrossComm)}</strong>
+                  <span style="font-size:11px;">شركاء: ${formatPrice(totalPartnerShare)} • مسوقون: ${formatPrice(totalMarketerShare)}</span>
+                </div>
+                <div class="comm-stat-item highlight">
+                  <span>صافي إيرادات الشركة</span>
+                  <strong>${formatPrice(totalOfficeNet)}</strong>
+                  <span style="font-size:11px;">محصّل: ${formatPrice(totalCollectedComm)} • متبقي: ${formatPrice(totalPendingComm)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
 
         <div class="grid grid-2" style="margin-bottom:20px;">
           <div class="card">
@@ -130,6 +168,9 @@
           </div>
         </div>
       `;
+
+      const openCntBtn = container.querySelector('#rep-open-contracts');
+      if (openCntBtn) openCntBtn.onclick = () => RE.router.go('contracts');
     }
   };
 })(window);

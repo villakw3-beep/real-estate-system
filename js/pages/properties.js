@@ -6,7 +6,7 @@
   const selectedIds = new Set();
   let viewMode = 'grid';
   let activeScopeTab = 'available'; // available | all | drafts
-  let filters = { q: '', typeId: '', governorate: '', status: '' };
+  let filters = { q: '', typeId: '', governorate: '', status: '', sourceType: '', staffId: '' };
 
   function openShareSelectedModal() {
     const state = RE.storage.getState();
@@ -84,6 +84,7 @@
       const canCreate = RE.auth.can('properties.create');
       const canDelete = RE.auth.can('properties.delete');
       const canShare = RE.auth.can('partners.manage');
+      const canSelect = true; // selection is used for partner sharing AND PDF comparison
 
       function getFiltered() {
         const q = filters.q.trim().toLowerCase();
@@ -98,6 +99,8 @@
           if (filters.typeId && p.typeId !== filters.typeId) return false;
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
+          if (filters.sourceType && (p.source?.type || 'direct') !== filters.sourceType) return false;
+          if (filters.staffId && p.source?.marketerId !== filters.staffId && p.enteredByUserId !== filters.staffId) return false;
           if (q) {
             const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.avenue || ''} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
@@ -135,6 +138,15 @@
                 <option value="">كل الحالات</option>
                 ${RE.PROPERTY_STATUSES.map((s) => `<option value="${esc(s.id)}" ${filters.status === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
               </select>
+              <select id="prop-filter-source" class="select">
+                <option value="">كل المصادر</option>
+                <option value="direct" ${filters.sourceType === 'direct' ? 'selected' : ''}>مباشر</option>
+                <option value="indirect" ${filters.sourceType === 'indirect' ? 'selected' : ''}>غير مباشر</option>
+              </select>
+              <select id="prop-filter-staff" class="select">
+                <option value="">كل الموظفين</option>
+                ${(state.users || []).map((u) => `<option value="${esc(u.id)}" ${filters.staffId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+              </select>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               ${canShare && selectedIds.size ? `
@@ -142,6 +154,13 @@
                   ${icon('share')} مشاركة المحدد (${selectedIds.size})
                 </button>
               ` : ''}
+              ${selectedIds.size >= 2 ? `
+                <button id="btn-compare-selected" class="btn btn-outline btn-sm" ${selectedIds.size > 4 ? 'disabled title="الحد الأقصى 4 عقارات"' : ''}>
+                  ${icon('compare')} مقارنة PDF (${selectedIds.size})
+                </button>
+              ` : ''}
+              ${selectedIds.size ? `<button id="btn-clear-selected" class="btn btn-ghost btn-sm">إلغاء التحديد</button>` : ''}
+              ${canCreate ? `<button id="btn-import-props" class="btn btn-outline btn-sm">${icon('upload')} استيراد Excel / CSV</button>` : ''}
               <div style="display:flex;border:1px solid var(--border-color);border-radius:10px;overflow:hidden;">
                 <button id="view-grid-btn" class="btn btn-sm ${viewMode === 'grid' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">بطاقات</button>
                 <button id="view-table-btn" class="btn btn-sm ${viewMode === 'table' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">جدول</button>
@@ -152,7 +171,7 @@
 
           <div style="margin-bottom:12px;font-size:13px;color:var(--text-secondary);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <span>النتائج المعروضة: <strong>${list.length}</strong> عقار</span>
-            ${canShare && list.length ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="checkbox" id="select-all-props" ${list.length && list.every((p) => selectedIds.has(p.id)) ? 'checked' : ''} /> تحديد الكل للمشاركة</label>` : ''}
+            ${canSelect && list.length ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="checkbox" id="select-all-props" ${list.length && list.every((p) => selectedIds.has(p.id)) ? 'checked' : ''} /> تحديد الكل</label>` : ''}
           </div>
 
           ${!list.length ? `
@@ -178,7 +197,7 @@
                       </div>
                       <div class="property-thumb-bottom">
                         <span class="photo-count-pill">📷 ${count} صورة</span>
-                        ${canShare && !p.isDraft ? `
+                        ${canSelect && !p.isDraft ? `
                           <label style="background:rgba(15,20,18,0.75);color:#fff;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;" onclick="event.stopPropagation()">
                             <input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${checked ? 'checked' : ''} /> تحديد
                           </label>
@@ -217,7 +236,7 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      ${canShare ? '<th>تحديد</th>' : ''}
+                      ${canSelect ? '<th>تحديد</th>' : ''}
                       <th>الكود</th>
                       <th>النوع</th>
                       <th>المحافظة / المنطقة</th>
@@ -232,7 +251,7 @@
                       const st = getStatusMeta(p.status);
                       return `
                         <tr>
-                          ${canShare ? `<td>${!p.isDraft ? `<input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} />` : ''}</td>` : ''}
+                          ${canSelect ? `<td>${!p.isDraft ? `<input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} />` : ''}</td>` : ''}
                           <td><span class="code-chip">${esc(p.code)}</span></td>
                           <td><strong>${esc(p.typeLabel)}</strong></td>
                           <td>${esc(p.governorate || '—')} - ${esc(p.area || '—')}</td>
@@ -277,6 +296,8 @@
         container.querySelector('#prop-filter-type').onchange = (e) => { filters.typeId = e.target.value; paint(); };
         container.querySelector('#prop-filter-gov').onchange = (e) => { filters.governorate = e.target.value; paint(); };
         container.querySelector('#prop-filter-status').onchange = (e) => { filters.status = e.target.value; paint(); };
+        container.querySelector('#prop-filter-source').onchange = (e) => { filters.sourceType = e.target.value; paint(); };
+        container.querySelector('#prop-filter-staff').onchange = (e) => { filters.staffId = e.target.value; paint(); };
         container.querySelector('#view-grid-btn').onclick = () => { viewMode = 'grid'; paint(); };
         container.querySelector('#view-table-btn').onclick = () => { viewMode = 'table'; paint(); };
 
@@ -285,6 +306,25 @@
 
         const shareBtn = container.querySelector('#btn-share-selected');
         if (shareBtn) shareBtn.onclick = openShareSelectedModal;
+
+        const compareBtn = container.querySelector('#btn-compare-selected');
+        if (compareBtn) {
+          compareBtn.onclick = () => {
+            const ids = Array.from(selectedIds).filter((id) => state.properties.some((p) => p.id === id && !p.isDraft));
+            if (ids.length < 2 || ids.length > 4) return RE.ui.toast('حدد من 2 إلى 4 عقارات للمقارنة', 'warning');
+            RE.pdfCompare.openComparisonModal(ids);
+          };
+        }
+        const clearSelBtn = container.querySelector('#btn-clear-selected');
+        if (clearSelBtn) clearSelBtn.onclick = () => { selectedIds.clear(); paint(); };
+
+        const importBtn = container.querySelector('#btn-import-props');
+        if (importBtn) {
+          importBtn.onclick = () => RE.propertyImport.openImportModal(() => {
+            activeScopeTab = 'all';
+            paint();
+          });
+        }
 
         const selectAllCb = container.querySelector('#select-all-props');
         if (selectAllCb) {

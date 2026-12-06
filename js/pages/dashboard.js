@@ -15,6 +15,10 @@
       const reqs = state.requests || [];
       const partners = state.partners || [];
       const notifs = state.notifications || [];
+      const contracts = state.contracts || [];
+      const validContracts = contracts.filter((c) => c.status !== 'draft' && c.status !== 'cancelled');
+      const totalNetComm = validContracts.reduce((s, c) => s + Number(c.officeNetShare || 0), 0);
+      const totalPendingComm = validContracts.reduce((s, c) => s + Math.max(0, Number(c.grossCommission || 0) - Number(c.collectedAmount || 0)), 0);
 
       const availableCount = props.filter((p) => p.status === 'available').length;
       const soldCount = props.filter((p) => p.status === 'sold').length;
@@ -45,6 +49,7 @@
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               ${RE.auth.can('properties.create') ? `<button class="btn btn-accent" data-nav="property-form">+ إضافة عقار جديد</button>` : ''}
               ${RE.auth.can('requests.create') ? `<button class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.25);" data-nav="request-form">+ تسجيل طلب عميل</button>` : ''}
+              ${RE.auth.can('contracts.manage') ? `<button class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.25);" data-nav="contracts">${icon('contract')} + إبرام عقد / صفقة</button>` : ''}
               ${RE.auth.can('matching.view') ? `<button class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.25);" data-nav="matching">${icon('sparkles')} المطابقة الذكية</button>` : ''}
             </div>
           </div>
@@ -85,6 +90,48 @@
             <div class="kpi-icon">${icon('handshake')}</div>
           </div>
         </div>
+
+        ${RE.auth.can('contracts.view') || RE.auth.can('accounting.view') ? `
+          <div class="card" style="margin-bottom:20px;">
+            <div class="card-header">
+              <h3 class="card-title">${icon('contract')} ملخص الصفقات والعقود والعمولات والمستحقات</h3>
+              <button class="btn btn-ghost btn-sm" data-nav="contracts">إدارة العقود والمالية ←</button>
+            </div>
+            <div class="card-body">
+              <div class="comm-stat-grid">
+                <div class="comm-stat-item">
+                  <span>العقود المعتمدة</span>
+                  <strong>${validContracts.length} عقد</strong>
+                </div>
+                <div class="comm-stat-item">
+                  <span>عقود تقارب الانتهاء (30 يوم)</span>
+                  ${(() => {
+                    const nowMs = Date.now();
+                    const in30Ms = nowMs + 30 * 86400000;
+                    const expiringCnt = validContracts.filter((c) => c.endDate && new Date(c.endDate).getTime() <= in30Ms && c.status === 'active').length;
+                    return `<strong style="color:${expiringCnt > 0 ? '#b45309' : '#15803d'};">${expiringCnt} عقد</strong>`;
+                  })()}
+                </div>
+                <div class="comm-stat-item">
+                  <span>دفعات محاسبية مستحقة</span>
+                  ${(() => {
+                    const dueTx = (state.accountingTransactions || []).filter((t) => t.status === 'due' || t.status === 'under_review');
+                    const dueSum = dueTx.reduce((s, t) => s + Number(t.amount || 0), 0);
+                    return `<strong style="color:${dueSum > 0 ? '#b45309' : '#15803d'};">${formatPrice(dueSum)} (${dueTx.length})</strong>`;
+                  })()}
+                </div>
+                <div class="comm-stat-item highlight">
+                  <span>صافي عمولات الشركة</span>
+                  <strong>${formatPrice(totalNetComm)}</strong>
+                </div>
+                <div class="comm-stat-item">
+                  <span>عمولات غير مدفوعة / للتحصيل</span>
+                  <strong style="color:${totalPendingComm > 0 ? '#b45309' : '#15803d'};">${formatPrice(totalPendingComm)}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
 
         <div class="grid grid-2" style="align-items:start;">
           <!-- Latest Properties -->

@@ -39,6 +39,7 @@
     users: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     'file-plus': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg>',
     sparkles: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M5 19l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 3l.8 1.7 1.7.8-1.7.8L19 8l-.8-1.7-1.7-.8 1.7-.8z"/></svg>',
+    contract: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/><path d="M16 17l1.5 1.5L20 16"/></svg>',
     handshake: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17a4 4 0 0 0 4 0l5-5-4-4-3 3a2 2 0 0 1-3 0l-1-1-5 5 7 2z"/><path d="M2 12l4-4 3 3M22 12l-4-4"/></svg>',
     chart: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
@@ -51,7 +52,13 @@
     trash: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
     share: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>',
     sun: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>',
-    moon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+    moon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+    kanban: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="14" rx="1.5"/><rect x="10" y="3" width="5" height="18" rx="1.5"/><rect x="17" y="3" width="4" height="10" rx="1.5"/></svg>',
+    key: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3M18 5l2.5 2.5"/></svg>',
+    megaphone: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    compare: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>'
   };
 
   function icon(name) {
@@ -237,13 +244,17 @@
     function formatSourceText() {
       const src = prop.source || {};
       if (src.type === 'direct') {
-        return `عقار مباشر — المسوق: ${src.marketerName || 'غير محدد'}${src.marketerPhone ? ` (${src.marketerPhone})` : ''}`;
+        const nm = src.directName || src.marketerName || 'غير محدد';
+        const ph = src.directPhone || src.marketerPhone || '';
+        return `مباشر — ${nm}${ph ? ` (${ph})` : ''}`;
       }
       if (src.type === 'indirect') {
-        return `عقار غير مباشر — المكتب: ${src.partnerName || 'غير محدد'} | المسؤول: ${src.contactName || '—'}${src.contactPhone ? ` (${src.contactPhone})` : ''}`;
+        if (src.marketerName) return `غير مباشر (موظف) — ${src.marketerName}${src.marketerPhone ? ` (${src.marketerPhone})` : ''}`;
+        if (src.externalBrokerName) return `غير مباشر (وسيط) — ${src.externalBrokerName}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
+        return `غير مباشر — ${src.partnerName || 'غير محدد'}${src.contactName ? ` | ${src.contactName}` : ''}${src.contactPhone ? ` (${src.contactPhone})` : ''}`;
       }
       if (src.type === 'broker') {
-        return `مسوق عقاري — ${src.externalBrokerName || 'غير محدد'}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
+        return `غير مباشر (وسيط) — ${src.externalBrokerName || 'غير محدد'}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
       }
       if (prop.sourceOfficeName || prop.sourceOfficePhone) {
         return `${prop.sourceOfficeName || '—'}${prop.sourceOfficePhone ? ` (${prop.sourceOfficePhone})` : ''}`;
@@ -369,6 +380,13 @@
               <div><strong>🔒 مصدر العقار (داخلي):</strong> ${esc(formatSourceText())}</div>
               ${prop.source?.notes ? `<div><strong>ملاحظات المصدر:</strong> ${esc(prop.source.notes)}</div>` : ''}
               <div><strong>مدخل البيانات:</strong> ${esc(prop.enteredByName || '—')} ${prop.updatedByName ? `• آخر تعديل: ${esc(prop.updatedByName)} (${formatDate(prop.updatedAt)})` : ''}</div>
+              ${(() => {
+                if (!prop.ownerId || !(RE.auth?.can?.('owners.view') || RE.auth?.can?.('owners.manage'))) return '';
+                const ow = (RE.storage.getState().owners || []).find((o) => o.id === prop.ownerId);
+                return ow
+                  ? `<div><strong>🔑 المالك (سري):</strong> ${esc(ow.name)} • <span dir="ltr">${esc(ow.phone || '')}</span>${ow.notes ? ` • ${esc(ow.notes)}` : ''}</div>`
+                  : '<div><strong>🔑 المالك (سري):</strong> بطاقة المالك غير متاحة</div>';
+              })()}
             </div>
           ` : ''}
 
@@ -415,6 +433,7 @@
       ? `<button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>`
       : `
         ${!prop.isDraft && RE.share ? `<button type="button" class="btn btn-primary" id="detail-share-btn">${icon('share')} مشاركة العقار</button>` : ''}
+        ${!prop.isDraft && RE.auth.can('contracts.manage') ? `<button type="button" class="btn btn-primary" id="detail-contract-btn">${icon('contract')} إبرام عقد / صفقة</button>` : ''}
         <button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} معاينة / تصدير PDF (A4)</button>
         ${RE.auth.can('properties.create') ? `<button type="button" class="btn btn-outline" id="detail-edit-btn">${icon('edit')} ${prop.isDraft ? 'استكمال المسودة' : 'تعديل البيانات'}</button>` : ''}
         <button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>
@@ -479,6 +498,13 @@
     const shareBtn = modal.querySelector('#detail-share-btn');
     if (shareBtn) {
       shareBtn.onclick = () => RE.share.openPropertyShareModal(prop.id);
+    }
+    const contractBtn = modal.querySelector('#detail-contract-btn');
+    if (contractBtn) {
+      contractBtn.onclick = () => {
+        closeModal();
+        RE.router.go('contracts', { createForPropertyId: prop.id });
+      };
     }
     const pdfBtn = modal.querySelector('#detail-pdf-btn');
     if (pdfBtn) {

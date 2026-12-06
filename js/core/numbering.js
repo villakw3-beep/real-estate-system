@@ -14,7 +14,7 @@
 
     isPrefixTaken(prefix, excludeTypeId = null) {
       const clean = String(prefix || '').trim().toUpperCase();
-      if (!clean || clean === 'DRAFT') return true;
+      if (!clean || clean === 'DRAFT' || clean === 'CN') return true;
       const state = RE.storage.getState();
       const types = state.propertyTypes || [];
       if (types.some((t) => t.id !== excludeTypeId && String(t.prefix || '').trim().toUpperCase() === clean)) {
@@ -68,6 +68,60 @@
       state.codeCounters[prefix] = number;
       RE.storage.commit();
       return code;
+    },
+
+    isContractCodeTaken(code, excludeContractId = null) {
+      const normalized = String(code || '').trim().toUpperCase();
+      if (!normalized || normalized.startsWith('DRAFT-')) return false;
+      const contracts = RE.storage.getState().contracts || [];
+      return contracts.some((c) => c.id !== excludeContractId && c.status !== 'draft' && String(c.code || '').trim().toUpperCase() === normalized);
+    },
+
+    previewNextContractCode(prefix = 'CN') {
+      const state = RE.storage.getState();
+      const cleanPrefix = String(prefix || 'CN').trim().toUpperCase() || 'CN';
+      let counter = (state.codeCounters && state.codeCounters[cleanPrefix]) || 0;
+
+      (state.contracts || []).forEach((c) => {
+        if (!c || c.status === 'draft') return;
+        const m = String(c.code || '').toUpperCase().match(new RegExp(`^${cleanPrefix}-(\\d+)$`));
+        if (m) {
+          const val = parseInt(m[1], 10);
+          if (val > counter) counter = val;
+        }
+      });
+
+      let nextNum = counter + 1;
+      let candidate = this.formatCode(cleanPrefix, nextNum);
+      while (this.isContractCodeTaken(candidate)) {
+        nextNum += 1;
+        candidate = this.formatCode(cleanPrefix, nextNum);
+      }
+      return { code: candidate, prefix: cleanPrefix, number: nextNum };
+    },
+
+    allocateNextContractCode(prefix = 'CN') {
+      const state = RE.storage.getState();
+      const { code, prefix: cleanPrefix, number } = this.previewNextContractCode(prefix);
+      state.codeCounters = state.codeCounters || {};
+      state.codeCounters[cleanPrefix] = number;
+      RE.storage.commit();
+      return code;
+    },
+
+    allocateNextTxCode(prefix = 'TX') {
+      const state = RE.storage.getState();
+      const cleanPrefix = String(prefix || 'TX').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'TX';
+      let counter = Number(state.codeCounters?.[cleanPrefix]) || 0;
+      (state.accountingTransactions || []).forEach((tx) => {
+        const m = String(tx.code || '').match(new RegExp(`^${cleanPrefix}-(\\d+)$`, 'i'));
+        if (m) counter = Math.max(counter, parseInt(m[1], 10));
+      });
+      const nextNum = counter + 1;
+      state.codeCounters = state.codeCounters || {};
+      state.codeCounters[cleanPrefix] = nextNum;
+      RE.storage.commit();
+      return this.formatCode(cleanPrefix, nextNum);
     }
   };
 })(window);

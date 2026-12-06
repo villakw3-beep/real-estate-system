@@ -61,11 +61,14 @@
       let isDirty = false;
       let formLocked = Boolean(params.readonly && editProp);
 
-      // Source state
+      // Source state (direct = manual entry, indirect = registered staff/broker)
       const sourceState = editProp?.source
         ? clone(editProp.source)
         : {
             type: 'direct',
+            directName: '',
+            directPhone: '',
+            indirectKind: 'staff',
             marketerId: '',
             marketerName: '',
             marketerPhone: '',
@@ -79,6 +82,11 @@
             externalBrokerPhone: '',
             notes: ''
           };
+      if (sourceState.type === 'broker') sourceState.type = 'indirect';
+      if (sourceState.type === 'direct' && !sourceState.directName && sourceState.marketerName) {
+        sourceState.directName = sourceState.marketerName;
+        sourceState.directPhone = sourceState.directPhone || sourceState.marketerPhone || '';
+      }
 
       const enteredByName = editProp?.enteredByName || activeUser?.name || 'المستخدم الحالي';
       const enteredByUserId = editProp?.enteredByUserId || activeUser?.id || '';
@@ -91,6 +99,7 @@
       let avenue = editProp?.avenue || '';
       let street = editProp?.street || '';
       let plotNumber = editProp?.plotNumber || '';
+      let houseNumber = editProp?.houseNumber || '';
       let lat = editProp?.lat || '';
       let lng = editProp?.lng || '';
       let googleMapsUrl = editProp?.googleMapsUrl || '';
@@ -131,12 +140,21 @@
 
       let additionalNotes = editProp?.notes || '';
 
-      // Group 5 Offer & Sale & Bids
+      // Group 5 Transaction Type, Offer, Sale & Bids
+      let purpose = editProp?.purpose || (editProp?.status === 'rented' ? 'rent' : 'sale');
+      let rentAmount = editProp?.rentAmount !== undefined ? editProp.rentAmount : (editProp?.revenue?.actualRent || '');
+      let rentFrequency = editProp?.rentFrequency || 'monthly';
+      let exchangeTarget = editProp?.exchangeTarget || '';
+      let exchangeDifference = editProp?.exchangeDifference !== undefined ? editProp.exchangeDifference : '';
+      let exchangeNotes = editProp?.exchangeNotes || '';
       let offerMode = editProp?.offerMode || (editProp?.price > 0 ? 'limit' : 'limit');
       let offerAmount = editProp?.offerAmount !== undefined ? editProp.offerAmount : (editProp?.price > 0 ? editProp.price : '');
       let bidsHistory = editProp?.bidsHistory ? clone(editProp.bidsHistory) : [];
       let hasBid = editProp?.hasBid !== undefined ? Boolean(editProp.hasBid) : bidsHistory.length > 0;
       let status = editProp?.status || 'available';
+      // Confidential owner link (only visible/editable for owners.view holders; preserved otherwise)
+      let ownerId = editProp?.ownerId || '';
+      const canSeeOwners = RE.auth.can('owners.view') || RE.auth.can('owners.manage');
       let saleInfo = editProp?.saleInfo
         ? clone(editProp.saleInfo)
         : { saleDate: '', actualSalePrice: '', infoSource: '' };
@@ -168,7 +186,8 @@
         if (block) locParts.push(`قطعة ${block}`);
         if (avenue) locParts.push(`جادة ${avenue}`);
         if (street) locParts.push(street);
-        if (plotNumber) locParts.push(`رقم ${plotNumber}`);
+        if (plotNumber) locParts.push(`قسيمة ${plotNumber}`);
+        if (houseNumber) locParts.push(`منزل ${houseNumber}`);
         if (typeCfg.showSiteProps !== false && sitePosition) locParts.push(sitePosition);
 
         const resolvedGoogleMaps = googleMapsUrl.trim() || (lat && lng ? RE.adapters.buildExactGoogleMapsUrl(lat, lng) : '');
@@ -179,6 +198,12 @@
           code: isEditingSaved ? editProp.code : (editProp?.isDraft ? 'مسودة' : RE.numbering.previewNextCode(selectedTypeId).code),
           typeId: selectedTypeId,
           typeLabel: typeCfg?.label || 'عقار',
+          purpose,
+          rentAmount: purpose === 'rent' && rentAmount !== '' ? Number(rentAmount) : '',
+          rentFrequency: purpose === 'rent' ? rentFrequency : '',
+          exchangeTarget: purpose === 'exchange' ? exchangeTarget.trim() : '',
+          exchangeDifference: purpose === 'exchange' && exchangeDifference !== '' ? Number(exchangeDifference) : '',
+          exchangeNotes: purpose === 'exchange' ? exchangeNotes.trim() : '',
           isDraft: Boolean(editProp?.isDraft),
           source: clone(sourceState),
           enteredByUserId,
@@ -190,6 +215,7 @@
           avenue: avenue.trim(),
           street: street.trim(),
           plotNumber: plotNumber.trim(),
+          houseNumber: houseNumber.trim(),
           googleMapsUrl: resolvedGoogleMaps,
           kuwaitFinderUrl: resolvedKuwaitFinder,
           civilNumber: civilNumber.trim(),
@@ -213,6 +239,7 @@
           hasBid,
           bidsHistory: clone(bidsHistory),
           status,
+          ownerId,
           saleInfo: status === 'sold' ? clone(saleInfo) : null
         };
       }
@@ -222,6 +249,7 @@
         const showSiteProps = typeCfg.showSiteProps !== false;
         const showSpecs = typeCfg.showSpecs !== false;
         const allTypes = typesList();
+        const lockSavedType = isEditingSaved && allTypes.some((x) => x.id === selectedTypeId);
         const previewCode = isEditingSaved
           ? editProp.code
           : (editProp?.isDraft ? 'مسودة غير مرقمة' : RE.numbering.previewNextCode(selectedTypeId).code);
@@ -262,7 +290,7 @@
                       type="button"
                       class="pf-type-tile ${t.id === selectedTypeId ? 'active' : ''}"
                       data-select-type="${esc(t.id)}"
-                      ${isEditingSaved && t.id !== selectedTypeId ? 'disabled title="لا يمكن تغيير نوع عقار تم ترقيمه مسبقاً"' : ''}>
+                      ${lockSavedType && t.id !== selectedTypeId ? 'disabled title="لا يمكن تغيير نوع عقار تم ترقيمه مسبقاً"' : ''}>
                       <span class="pf-type-icon">${RE.getTypeIconSvg(t.icon)}</span>
                       <span class="pf-type-label">${esc(t.label)}</span>
                     </button>
@@ -438,90 +466,50 @@
           <div class="form-grid" style="margin-top:14px;">
             ${sourceState.type === 'direct' ? `
               <div class="field col-6">
-                <label>المسوق المسؤول (من موظفي المكتب) <span class="req">*</span></label>
-                <select id="src-direct-user" class="select">
-                  <option value="">— اختر المسوق المسؤول —</option>
-                  ${staffUsers.map((u) => `<option value="${esc(u.id)}" ${sourceState.marketerId === u.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.roleLabel)})</option>`).join('')}
+                <label>اسم المصدر المباشر (إدخال يدوي) <span class="req">*</span></label>
+                <input id="src-direct-name" class="input" value="${esc(sourceState.directName || '')}" placeholder="أدخل اسم المالك أو المصدر المباشر" />
+                <span class="field-hint">يُدخل يدوياً عند تصنيف المصدر كمباشر</span>
+              </div>
+              <div class="field col-6">
+                <label>رقم هاتف المصدر (اختياري)</label>
+                <input id="src-direct-phone" class="input" dir="ltr" value="${esc(sourceState.directPhone || '')}" placeholder="9xxxxxxx" />
+              </div>
+            ` : `
+              <div class="field col-6">
+                <label>الموظف / الوسيط المسجل <span class="req">*</span></label>
+                <select id="src-indirect-select" class="select">
+                  <option value="">— اختر موظفاً أو وسيطاً مسجلاً —</option>
+                  ${staffUsers.length ? `<optgroup label="موظفو المكتب المسجلون">${staffUsers.map((u) => `<option value="staff:${esc(u.id)}" ${sourceState.marketerId === u.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.roleLabel || 'موظف')})</option>`).join('')}</optgroup>` : ''}
+                  ${externalBrokers.length ? `<optgroup label="الوسطاء العقاريون الخارجيون">${externalBrokers.map((b) => `<option value="broker:${esc(b.id)}" ${sourceState.externalBrokerId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</optgroup>` : ''}
+                  ${partnerOffices.length ? `<optgroup label="المكاتب المتعاونة">${partnerOffices.map((pt) => `<option value="partner:${esc(pt.id)}" ${sourceState.partnerId === pt.id ? 'selected' : ''}>${esc(pt.officeName)} (${esc(pt.managerName || 'مسؤول')})</option>`).join('')}</optgroup>` : ''}
                 </select>
-                <span class="field-hint">لا يتم تعيين مدخل البيانات تلقائياً كمسوق مسؤول — يمكن للسكرتير أو الموظف اختيار المسؤول الفعلي</span>
+                <span class="field-hint">يتم جلب الاسم والبيانات تلقائياً من سجلات النظام</span>
               </div>
-              <div class="field col-6">
-                <label>رقم هاتف المسوق المسؤول</label>
-                <input id="src-direct-phone" class="input" dir="ltr" readonly value="${esc(sourceState.marketerPhone || '')}" placeholder="يظهر تلقائياً عند اختيار المسوق" />
+              <div class="field col-3">
+                <label>الاسم من السجل</label>
+                <input class="input" readonly value="${esc(sourceState.marketerName || sourceState.externalBrokerName || sourceState.partnerName || '')}" placeholder="يُعبأ تلقائياً" />
               </div>
-            ` : ''}
-
-            ${sourceState.type === 'indirect' ? `
-              <div class="field col-4">
-                <label>المكتب العقاري المتعاون (مكتب واحد كمصدر) <span class="req">*</span></label>
-                <select id="src-partner" class="select">
-                  <option value="">— اختر المكتب —</option>
-                  ${partnerOffices.map((p) => `<option value="${esc(p.id)}" ${sourceState.partnerId === p.id ? 'selected' : ''}>${esc(p.officeName)}</option>`).join('')}
-                </select>
-                <span class="field-hint">في حال وجود مكاتب مشاركة أخرى تُذكر في ملاحظات مصدر العقار</span>
+              <div class="field col-3">
+                <label>رقم الهاتف</label>
+                <input class="input" dir="ltr" readonly value="${esc(sourceState.marketerPhone || sourceState.externalBrokerPhone || sourceState.contactPhone || '')}" placeholder="—" />
               </div>
-              <div class="field col-4">
-                <label>الشخص المسؤول لدى المكتب <span class="req">*</span></label>
-                <div style="display:flex;gap:6px;">
-                  <select id="src-partner-contact" class="select" ${currentPartner ? '' : 'disabled'}>
-                    <option value="">— اختر المسؤول —</option>
-                    ${partnerContacts.map((c) => `<option value="${esc(c.id)}" ${sourceState.contactId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-                  </select>
-                  ${currentPartner ? `<button type="button" id="btn-toggle-add-contact" class="btn btn-outline btn-sm" title="إضافة مسؤول جديد للمكتب">+</button>` : ''}
-                </div>
-              </div>
-              <div class="field col-4">
-                <label>رقم هاتف المسؤول (قابل للتعديل)</label>
-                <input id="src-partner-phone" class="input" dir="ltr" value="${esc(sourceState.contactPhone || '')}" placeholder="يظهر تلقائياً ويمكن تعديله" />
-              </div>
-
-              <div id="inline-add-contact-box" class="col-12 hidden" style="background:var(--bg-surface-2);padding:12px;border-radius:10px;border:1px solid var(--border-color);">
-                <div style="font-weight:800;font-size:13px;margin-bottom:8px;">إضافة شخص مسؤول جديد لدى ${esc(currentPartner?.officeName || '')}</div>
-                <div class="form-grid">
-                  <div class="field col-5"><input id="iac-name" class="input" placeholder="اسم المسؤول" /></div>
-                  <div class="field col-4"><input id="iac-phone" class="input" dir="ltr" placeholder="رقم الهاتف" /></div>
-                  <div class="field col-3" style="display:flex;gap:6px;">
-                    <button type="button" id="iac-save" class="btn btn-primary btn-sm" style="flex:1;">حفظ واختيار</button>
-                    <button type="button" id="iac-cancel" class="btn btn-outline btn-sm">إلغاء</button>
-                  </div>
-                </div>
-              </div>
-            ` : ''}
-
-            ${sourceState.type === 'broker' ? `
-              <div class="field col-6">
-                <label>المسوق العقاري الخارجي <span class="req">*</span></label>
-                <div style="display:flex;gap:8px;">
-                  <select id="src-ext-broker" class="select">
-                    <option value="">— اختر المسوق العقاري —</option>
-                    ${externalBrokers.map((b) => `<option value="${esc(b.id)}" ${sourceState.externalBrokerId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
-                  </select>
-                  <button type="button" id="btn-toggle-add-broker" class="btn btn-outline btn-sm" style="white-space:nowrap;">+ إضافة مسوق جديد</button>
-                </div>
-              </div>
-              <div class="field col-6">
-                <label>رقم هاتف المسوق</label>
-                <input id="src-ext-phone" class="input" dir="ltr" readonly value="${esc(sourceState.externalBrokerPhone || '')}" placeholder="يظهر تلقائياً عند الاختيار" />
-              </div>
-
-              <div id="inline-add-broker-box" class="col-12 hidden" style="background:var(--bg-surface-2);padding:12px;border-radius:10px;border:1px solid var(--border-color);">
-                <div style="font-weight:800;font-size:13px;margin-bottom:8px;">إضافة مسوق عقاري جديد إلى قاعدة المسوقين الخارجيين</div>
-                <div class="form-grid">
-                  <div class="field col-4"><input id="ieb-name" class="input" placeholder="اسم المسوق الكامل *" /></div>
-                  <div class="field col-4"><input id="ieb-phone" class="input" dir="ltr" placeholder="رقم الهاتف *" /></div>
-                  <div class="field col-4"><input id="ieb-notes" class="input" placeholder="ملاحظات (اختياري)" /></div>
-                  <div class="field col-12" style="display:flex;justify-content:flex-end;gap:8px;">
-                    <button type="button" id="ieb-cancel" class="btn btn-outline btn-sm">إلغاء</button>
-                    <button type="button" id="ieb-save" class="btn btn-primary btn-sm">إضافة وحفظ في القائمة</button>
-                  </div>
-                </div>
-              </div>
-            ` : ''}
+            `}
 
             <div class="field col-12">
               <label>ملاحظات مصدر العقار <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
               <textarea id="src-notes" class="textarea" style="min-height:64px;" placeholder="المكاتب المشاركة، المسوقون الآخرون، الاتفاقات الخاصة، أي تفاصيل إضافية...">${esc(sourceState.notes || '')}</textarea>
             </div>
+
+            ${canSeeOwners ? `
+              <div class="field col-12" style="background:var(--bg-surface-2);border:1px dashed var(--border-color);border-radius:10px;padding:10px 12px;">
+                <label>🔑 المالك المرتبط <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(سري — يظهر فقط للمصرح لهم بسجل الملاك)</span></label>
+                <select id="src-owner" class="select">
+                  <option value="">— بدون ربط بمالك —</option>
+                  ${(RE.storage.getState().owners || []).map((o) => `<option value="${esc(o.id)}" ${ownerId === o.id ? 'selected' : ''}>${esc(o.name)}${o.phone ? ` — ${esc(o.phone)}` : ''}</option>`).join('')}
+                </select>
+                ${!(RE.storage.getState().owners || []).length ? '<span class="field-hint">لا يوجد ملاك مسجلون بعد — أضفهم من صفحة «سجل الملاك».</span>' : ''}
+              </div>
+            ` : ''}
           </div>
 
           <div class="pf-entry-meta">
@@ -531,6 +519,14 @@
           </div>
         `;
 
+        const ownerSel = host.querySelector('#src-owner');
+        if (ownerSel) {
+          ownerSel.onchange = () => {
+            ownerId = ownerSel.value;
+            markDirty();
+          };
+        }
+
         host.querySelectorAll('[data-src-type]').forEach((btn) => {
           btn.onclick = () => {
             sourceState.type = btn.dataset.srcType;
@@ -539,113 +535,57 @@
           };
         });
 
-        const directSel = host.querySelector('#src-direct-user');
-        if (directSel) {
-          directSel.onchange = () => {
-            const u = staffUsers.find((x) => x.id === directSel.value);
-            sourceState.marketerId = u ? u.id : '';
-            sourceState.marketerName = u ? u.name : '';
-            sourceState.marketerPhone = u ? (u.phone || '') : '';
+        const dNameEl = host.querySelector('#src-direct-name');
+        if (dNameEl) {
+          dNameEl.oninput = () => {
+            sourceState.directName = dNameEl.value;
+            sourceState.contactName = dNameEl.value;
             markDirty();
-            renderGroup1();
           };
         }
-
-        const partnerSel = host.querySelector('#src-partner');
-        if (partnerSel) {
-          partnerSel.onchange = () => {
-            const p = partnerOffices.find((x) => x.id === partnerSel.value);
-            sourceState.partnerId = p ? p.id : '';
-            sourceState.partnerName = p ? p.officeName : '';
-            const firstContact = p && Array.isArray(p.contacts) && p.contacts[0] ? p.contacts[0] : (p ? { id: `${p.id}_c1`, name: p.managerName || '', phone: p.phone || '' } : null);
-            sourceState.contactId = firstContact ? firstContact.id : '';
-            sourceState.contactName = firstContact ? firstContact.name : '';
-            sourceState.contactPhone = firstContact ? firstContact.phone : '';
-            markDirty();
-            renderGroup1();
-          };
-        }
-
-        const contactSel = host.querySelector('#src-partner-contact');
-        if (contactSel && currentPartner) {
-          contactSel.onchange = () => {
-            const c = partnerContacts.find((x) => x.id === contactSel.value);
-            sourceState.contactId = c ? c.id : '';
-            sourceState.contactName = c ? c.name : '';
-            sourceState.contactPhone = c ? (c.phone || '') : '';
-            markDirty();
-            renderGroup1();
-          };
-        }
-
-        const partnerPhoneEl = host.querySelector('#src-partner-phone');
-        if (partnerPhoneEl) {
-          partnerPhoneEl.oninput = () => {
-            sourceState.contactPhone = partnerPhoneEl.value;
+        const dPhoneEl = host.querySelector('#src-direct-phone');
+        if (dPhoneEl) {
+          dPhoneEl.oninput = () => {
+            sourceState.directPhone = dPhoneEl.value;
+            sourceState.contactPhone = dPhoneEl.value;
             markDirty();
           };
         }
 
-        const toggleAddContact = host.querySelector('#btn-toggle-add-contact');
-        if (toggleAddContact && currentPartner) {
-          const box = host.querySelector('#inline-add-contact-box');
-          toggleAddContact.onclick = () => box.classList.toggle('hidden');
-          host.querySelector('#iac-cancel').onclick = () => box.classList.add('hidden');
-          host.querySelector('#iac-save').onclick = () => {
-            const name = host.querySelector('#iac-name').value.trim();
-            const phone = host.querySelector('#iac-phone').value.trim();
-            if (!name || !phone) return toast('أدخل اسم المسؤول ورقم هاتفه', 'warning');
-            currentPartner.contacts = Array.isArray(currentPartner.contacts) ? currentPartner.contacts : [];
-            const newContact = { id: RE.storage.uid('pcon'), name, phone, jobTitle: '' };
-            currentPartner.contacts.push(newContact);
-            RE.storage.commit();
-            sourceState.contactId = newContact.id;
-            sourceState.contactName = newContact.name;
-            sourceState.contactPhone = newContact.phone;
+        const indSel = host.querySelector('#src-indirect-select');
+        if (indSel) {
+          indSel.onchange = () => {
+            const val = indSel.value;
+            sourceState.marketerId = ''; sourceState.marketerName = ''; sourceState.marketerPhone = '';
+            sourceState.externalBrokerId = ''; sourceState.externalBrokerName = ''; sourceState.externalBrokerPhone = '';
+            sourceState.partnerId = ''; sourceState.partnerName = ''; sourceState.contactName = ''; sourceState.contactPhone = '';
+            if (val.startsWith('staff:')) {
+              const u = staffUsers.find((x) => x.id === val.slice(6));
+              if (u) {
+                sourceState.indirectKind = 'staff';
+                sourceState.marketerId = u.id;
+                sourceState.marketerName = u.name;
+                sourceState.marketerPhone = u.phone || '';
+              }
+            } else if (val.startsWith('broker:')) {
+              const b = externalBrokers.find((x) => x.id === val.slice(7));
+              if (b) {
+                sourceState.indirectKind = 'broker';
+                sourceState.externalBrokerId = b.id;
+                sourceState.externalBrokerName = b.name;
+                sourceState.externalBrokerPhone = b.phone || '';
+              }
+            } else if (val.startsWith('partner:')) {
+              const pt = partnerOffices.find((x) => x.id === val.slice(8));
+              if (pt) {
+                sourceState.indirectKind = 'partner';
+                sourceState.partnerId = pt.id;
+                sourceState.partnerName = pt.officeName;
+                sourceState.contactName = pt.managerName || pt.officeName;
+                sourceState.contactPhone = pt.phone || '';
+              }
+            }
             markDirty();
-            toast(`تم إضافة «${name}» لقائمة مسؤولي ${currentPartner.officeName}`, 'success');
-            renderGroup1();
-          };
-        }
-
-        const brokerSel = host.querySelector('#src-ext-broker');
-        if (brokerSel) {
-          brokerSel.onchange = () => {
-            const b = externalBrokers.find((x) => x.id === brokerSel.value);
-            sourceState.externalBrokerId = b ? b.id : '';
-            sourceState.externalBrokerName = b ? b.name : '';
-            sourceState.externalBrokerPhone = b ? (b.phone || '') : '';
-            markDirty();
-            renderGroup1();
-          };
-        }
-
-        const toggleAddBroker = host.querySelector('#btn-toggle-add-broker');
-        if (toggleAddBroker) {
-          const box = host.querySelector('#inline-add-broker-box');
-          toggleAddBroker.onclick = () => box.classList.toggle('hidden');
-          host.querySelector('#ieb-cancel').onclick = () => box.classList.add('hidden');
-          host.querySelector('#ieb-save').onclick = () => {
-            const name = host.querySelector('#ieb-name').value.trim();
-            const phone = host.querySelector('#ieb-phone').value.trim();
-            const notes = host.querySelector('#ieb-notes').value.trim();
-            if (!name || !phone) return toast('يرجى إدخال اسم المسوق ورقم هاتفه', 'warning');
-            state.externalBrokers = state.externalBrokers || [];
-            const newBroker = {
-              id: RE.storage.uid('eb'),
-              name,
-              phone,
-              whatsapp: phone,
-              notes,
-              createdAt: new Date().toISOString()
-            };
-            state.externalBrokers.unshift(newBroker);
-            RE.storage.commit();
-            sourceState.externalBrokerId = newBroker.id;
-            sourceState.externalBrokerName = newBroker.name;
-            sourceState.externalBrokerPhone = newBroker.phone;
-            markDirty();
-            toast(`تمت إضافة المسوق الخارجي «${name}» وظهر فوراً في القائمة`, 'success');
             renderGroup1();
           };
         }
@@ -870,9 +810,11 @@
           }
           if (d.kuwaitFinderUrl) kuwaitFinderUrl = d.kuwaitFinderUrl;
           paciStatusKind = 'success';
-          paciStatusMsg = '✓ تم استخراج بيانات العنوان والإحداثيات ورابط Google Maps تلقائياً عبر PACI';
+          paciStatusMsg = res.source === 'company_registry'
+            ? (res.message || `✓ الرقم الآلي مسجل على العقار ${res.existingCode || ''} — تم تعبئة العنوان والإحداثيات`)
+            : '✓ تم استخراج بيانات العنوان والإحداثيات ورابط Google Maps تلقائياً عبر PACI';
           markDirty();
-          toast(paciStatusMsg, 'success');
+          toast(paciStatusMsg, res.source === 'company_registry' ? 'info' : 'success');
           renderGroup2();
           return;
         }
@@ -916,9 +858,13 @@
               <label>الشارع</label>
               <input id="pf-street" class="input" placeholder="اسم أو رقم الشارع" value="${esc(street)}" />
             </div>
-            <div class="field col-4">
-              <label>رقم العقار / القسيمة / المبنى</label>
+            <div class="field col-2">
+              <label>رقم القسيمة <span class="req">*</span></label>
               <input id="pf-plot" class="input" placeholder="مثال: 149" value="${esc(plotNumber)}" />
+            </div>
+            <div class="field col-2">
+              <label>رقم المنزل <span class="req">*</span></label>
+              <input id="pf-house" class="input" placeholder="مثال: 12" value="${esc(houseNumber)}" />
             </div>
           </div>
 
@@ -957,6 +903,9 @@
                 </button>
                 <button type="button" id="btn-query-kfinder" class="btn btn-accent">
                   <span>🔍 استعلام في كويت فايندر</span>
+                </button>
+                <button type="button" id="btn-geocode-address" class="btn btn-outline">
+                  <span>🛰 جلب إحداثيات العنوان تلقائياً</span>
                 </button>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1023,6 +972,7 @@
         host.querySelector('#pf-avenue').oninput = (e) => { avenue = e.target.value; markDirty(); };
         host.querySelector('#pf-street').oninput = (e) => { street = e.target.value; markDirty(); };
         host.querySelector('#pf-plot').oninput = (e) => { plotNumber = e.target.value; markDirty(); };
+        host.querySelector('#pf-house').oninput = (e) => { houseNumber = e.target.value; markDirty(); };
 
         const civilInputEl = host.querySelector('#pf-civil');
         const civilStatusEl = host.querySelector('#pf-civil-status');
@@ -1089,6 +1039,52 @@
         };
 
         host.querySelector('#btn-open-map-picker').onclick = openMapPickerModal;
+
+        const geocodeBtn = host.querySelector('#btn-geocode-address');
+        if (geocodeBtn) {
+          geocodeBtn.onclick = async () => {
+            if (formLocked) return toast('اضغط «تعديل البيانات» أولاً لتفعيل التعديل', 'info');
+            if (!area && !governorate) {
+              return toast('اختر المحافظة والمنطقة أولاً لجلب الإحداثيات', 'warning');
+            }
+            geocodeBtn.disabled = true;
+            const prevHtml = geocodeBtn.innerHTML;
+            geocodeBtn.innerHTML = '<span>⏳ جاري جلب الإحداثيات...</span>';
+            try {
+              const res = await RE.adapters.geocodeKuwaitAddress({
+                governorate,
+                area,
+                block,
+                avenue,
+                street,
+                plotNumber
+              });
+              if (res && res.ok && res.lat && res.lng) {
+                lat = res.lat;
+                lng = res.lng;
+                googleMapsUrl = res.googleMapsUrl || RE.adapters.buildExactGoogleMapsUrl(lat, lng);
+                if (!kuwaitFinderUrl && res.kuwaitFinderUrl) {
+                  kuwaitFinderUrl = res.kuwaitFinderUrl;
+                }
+                markDirty();
+                toast(
+                  res.source === 'nominatim_kw'
+                    ? `✓ تم تحديد الإحداثيات بدقة (${lat}, ${lng})`
+                    : `✓ تم اعتماد إحداثيات مركز ${area || governorate} (${lat}, ${lng})`,
+                  'success'
+                );
+                renderGroup2();
+              } else {
+                toast('تعذر جلب الإحداثيات تلقائياً — يمكنك تحديدها يدوياً من الخريطة', 'warning');
+              }
+            } finally {
+              if (document.body.contains(geocodeBtn)) {
+                geocodeBtn.disabled = false;
+                geocodeBtn.innerHTML = prevHtml;
+              }
+            }
+          };
+        }
 
         // Photo Gallery Logic
         const photoGrid = host.querySelector('#photo-sortable-grid');
@@ -1631,14 +1627,46 @@
         div.style.marginTop = '16px';
         div.innerHTML = `
           <div class="field">
-            <label>ملاحظات إضافية <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
-            <textarea id="pf-additional-notes" class="textarea" style="min-height:68px;" placeholder="أضف أي ملاحظات أو تفاصيل إضافية تخص العقار...">${esc(additionalNotes)}</textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <label style="margin:0;">ملاحظات إضافية والوصف التسويقي <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
+              <button type="button" id="btn-ai-describe" class="btn btn-outline btn-sm">✨ صياغة وصف تسويقي بالذكاء الاصطناعي</button>
+            </div>
+            <textarea id="pf-additional-notes" class="textarea" style="min-height:86px;" placeholder="أضف أي ملاحظات أو تفاصيل إضافية تخص العقار...">${esc(additionalNotes)}</textarea>
           </div>
         `;
-        div.querySelector('#pf-additional-notes').oninput = (e) => {
+        const notesEl = div.querySelector('#pf-additional-notes');
+        notesEl.oninput = (e) => {
           additionalNotes = e.target.value;
           markDirty();
         };
+        const aiDescBtn = div.querySelector('#btn-ai-describe');
+        if (aiDescBtn) {
+          aiDescBtn.onclick = async () => {
+            if (formLocked) return toast('اضغط «تعديل البيانات» أولاً لتفعيل التعديل', 'info');
+            aiDescBtn.disabled = true;
+            const origText = aiDescBtn.textContent;
+            aiDescBtn.textContent = '⏳ جاري صياغة الوصف...';
+            try {
+              const res = await RE.adapters.generatePropertyMarketingCopy(buildSnapshotProperty());
+              if (res && res.text) {
+                additionalNotes = res.text;
+                notesEl.value = res.text;
+                markDirty();
+                toast(
+                  res.mode === 'gemini_live'
+                    ? `✓ تمت صياغة الوصف التسويقي عبر Gemini AI (${res.modelUsed || '3.8-flash'})`
+                    : '✓ تمت صياغة الوصف التسويقي الذكي من بيانات العقار',
+                  'success'
+                );
+              }
+            } finally {
+              if (document.body.contains(aiDescBtn)) {
+                aiDescBtn.disabled = false;
+                aiDescBtn.textContent = origText;
+              }
+            }
+          };
+        }
         host.appendChild(div);
       }
 
@@ -2113,6 +2141,43 @@
         const showAmount = modeDef.requiresAmount;
 
         host.innerHTML = `
+          <div class="form-grid" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border-color);">
+            <div class="field col-12">
+              <label>نوع المعاملة <span class="req">*</span></label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${(RE.PROPERTY_PURPOSES || []).map((pr) => `
+                  <button type="button" class="btn btn-sm ${purpose === pr.id ? 'btn-primary' : 'btn-outline'}" data-g5-purpose="${pr.id}">${esc(pr.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+            ${purpose === 'rent' ? `
+              <div class="field col-6">
+                <label>قيمة الإيجار (${esc(state.settings?.currency || 'د.ك')})</label>
+                <input id="g5-rent-amount" type="number" min="0" step="any" class="input" dir="ltr" value="${esc(rentAmount)}" placeholder="مثال: 1500" />
+              </div>
+              <div class="field col-6">
+                <label>دورية الدفع</label>
+                <select id="g5-rent-freq" class="select">
+                  ${(RE.RENT_FREQUENCIES || []).map((rf) => `<option value="${rf.id}" ${rentFrequency === rf.id ? 'selected' : ''}>${esc(rf.label)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+            ${purpose === 'exchange' ? `
+              <div class="field col-6">
+                <label>العقار أو المقابل المطلوب للبدل</label>
+                <input id="g5-ex-target" class="input" value="${esc(exchangeTarget)}" placeholder="مثال: طلب بيت في جنوب السرة أو أرض في صباح الأحمد" />
+              </div>
+              <div class="field col-6">
+                <label>فرق السعر / المبلغ الإضافي (${esc(state.settings?.currency || 'د.ك')})</label>
+                <input id="g5-ex-diff" type="number" step="any" class="input" dir="ltr" value="${esc(exchangeDifference)}" placeholder="0 إذا كان البدل رأس برأس" />
+              </div>
+              <div class="field col-12">
+                <label>تفاصيل وشروط المقايضة</label>
+                <textarea id="g5-ex-notes" class="textarea" style="min-height:56px;" placeholder="تفاصيل البدل وشروطه...">${esc(exchangeNotes)}</textarea>
+              </div>
+            ` : ''}
+          </div>
+
           <div class="form-grid">
             <div class="field ${showAmount ? 'col-4' : 'col-6'}">
               <label>طريقة العرض</label>
@@ -2199,6 +2264,24 @@
             </div>
           ` : ''}
         `;
+
+        host.querySelectorAll('[data-g5-purpose]').forEach((b) => {
+          b.onclick = () => {
+            purpose = b.dataset.g5Purpose;
+            markDirty();
+            renderGroup5();
+          };
+        });
+        const rentAmtEl = host.querySelector('#g5-rent-amount');
+        if (rentAmtEl) rentAmtEl.oninput = () => { rentAmount = rentAmtEl.value; markDirty(); };
+        const rentFreqEl = host.querySelector('#g5-rent-freq');
+        if (rentFreqEl) rentFreqEl.onchange = () => { rentFrequency = rentFreqEl.value; markDirty(); };
+        const exTargetEl = host.querySelector('#g5-ex-target');
+        if (exTargetEl) exTargetEl.oninput = () => { exchangeTarget = exTargetEl.value; markDirty(); };
+        const exDiffEl = host.querySelector('#g5-ex-diff');
+        if (exDiffEl) exDiffEl.oninput = () => { exchangeDifference = exDiffEl.value; markDirty(); };
+        const exNotesEl = host.querySelector('#g5-ex-notes');
+        if (exNotesEl) exNotesEl.oninput = () => { exchangeNotes = exNotesEl.value; markDirty(); };
 
         host.querySelector('#g5-offer-mode').onchange = (e) => {
           offerMode = e.target.value;
@@ -2304,19 +2387,32 @@
           if (!selectedTypeId) return toast('اختر نوع العقار أولاً', 'warning');
 
           // Essential source checks
-          if (sourceState.type === 'direct' && !sourceState.marketerId) {
-            return toast('يرجى اختيار المسوق المسؤول في المجموعة الأولى', 'warning');
+          if (sourceState.type === 'direct' && !String(sourceState.directName || '').trim()) {
+            return toast('يرجى إدخال اسم المصدر المباشر يدوياً في المجموعة الأولى', 'warning');
           }
-          if (sourceState.type === 'indirect' && (!sourceState.partnerId || !sourceState.contactName)) {
-            return toast('يرجى اختيار المكتب المتعاون والشخص المسؤول', 'warning');
-          }
-          if (sourceState.type === 'broker' && !sourceState.externalBrokerId) {
-            return toast('يرجى اختيار المسوق العقاري الخارجي', 'warning');
+          if (sourceState.type === 'indirect' && !sourceState.marketerId && !sourceState.externalBrokerId && !sourceState.partnerId) {
+            return toast('يرجى اختيار الموظف أو الوسيط المسجل للمصدر غير المباشر', 'warning');
           }
 
-          // Essential address checks
-          if (!governorate || !area) {
-            return toast('يرجى تحديد المحافظة والمنطقة للعقار', 'warning');
+          // Essential address checks (Governorate, Area, Plot Number, House Number)
+          const missingAddr = [];
+          if (!governorate) missingAddr.push('المحافظة');
+          if (!area) missingAddr.push('المنطقة');
+          if (!plotNumber.trim()) missingAddr.push('رقم القسيمة');
+          if (!houseNumber.trim()) missingAddr.push('رقم المنزل');
+          if (missingAddr.length) {
+            return toast(`يرجى تعبئة الحقول الإلزامية في العنوان: ${missingAddr.join('، ')}`, 'warning');
+          }
+
+          // Duplicate address warning
+          const dupAddr = (state.properties || []).find((p) =>
+            !p.isDraft && (!editProp || p.id !== editProp.id)
+            && p.governorate === governorate && p.area === area
+            && String(p.plotNumber || '').trim() === plotNumber.trim()
+            && String(p.houseNumber || '').trim() === houseNumber.trim()
+          );
+          if (dupAddr && !global.confirm(`تنبيه: يوجد عقار مسجل مسبقاً بنفس العنوان [${dupAddr.code}] (${dupAddr.area} — قسيمة ${dupAddr.plotNumber} — منزل ${dupAddr.houseNumber}). هل تريد المتابعة على أي حال؟`)) {
+            return;
           }
 
           const cleanCivil = civilNumber.trim();
