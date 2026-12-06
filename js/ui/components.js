@@ -244,13 +244,17 @@
     function formatSourceText() {
       const src = prop.source || {};
       if (src.type === 'direct') {
-        return `عقار مباشر — المسوق: ${src.marketerName || 'غير محدد'}${src.marketerPhone ? ` (${src.marketerPhone})` : ''}`;
+        const nm = src.directName || src.marketerName || 'غير محدد';
+        const ph = src.directPhone || src.marketerPhone || '';
+        return `مباشر — ${nm}${ph ? ` (${ph})` : ''}`;
       }
       if (src.type === 'indirect') {
-        return `عقار غير مباشر — المكتب: ${src.partnerName || 'غير محدد'} | المسؤول: ${src.contactName || '—'}${src.contactPhone ? ` (${src.contactPhone})` : ''}`;
+        if (src.marketerName) return `غير مباشر (موظف) — ${src.marketerName}${src.marketerPhone ? ` (${src.marketerPhone})` : ''}`;
+        if (src.externalBrokerName) return `غير مباشر (وسيط) — ${src.externalBrokerName}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
+        return `غير مباشر — ${src.partnerName || 'غير محدد'}${src.contactName ? ` | ${src.contactName}` : ''}${src.contactPhone ? ` (${src.contactPhone})` : ''}`;
       }
       if (src.type === 'broker') {
-        return `مسوق عقاري — ${src.externalBrokerName || 'غير محدد'}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
+        return `غير مباشر (وسيط) — ${src.externalBrokerName || 'غير محدد'}${src.externalBrokerPhone ? ` (${src.externalBrokerPhone})` : ''}`;
       }
       if (prop.sourceOfficeName || prop.sourceOfficePhone) {
         return `${prop.sourceOfficeName || '—'}${prop.sourceOfficePhone ? ` (${prop.sourceOfficePhone})` : ''}`;

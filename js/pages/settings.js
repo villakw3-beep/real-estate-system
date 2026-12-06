@@ -37,6 +37,7 @@
             <button class="tab-btn ${activeTab === 'theme' ? 'active' : ''}" data-tab="theme">الألوان والمظهر</button>
             <button class="tab-btn ${activeTab === 'types' ? 'active' : ''}" data-tab="types">أنواع العقارات والترقيم</button>
             <button class="tab-btn ${activeTab === 'security' ? 'active' : ''}" data-tab="security">الأمان وصلاحيات الدخول</button>
+            <button class="tab-btn ${activeTab === 'roles' ? 'active' : ''}" data-tab="roles">الأدوار والصلاحيات وسجل التغييرات</button>
             <button class="tab-btn ${activeTab === 'future' ? 'active' : ''}" data-tab="future">التكاملات المستقبلية والنسخ الاحتياطي</button>
           </div>
 
@@ -578,6 +579,100 @@
             body.querySelector('#change-my-pw-form').reset();
             toast('تم تحديث كلمة المرور بنجاح', 'success');
           };
+        }
+
+        if (activeTab === 'roles') {
+          const templates = RE.getRoleTemplates ? RE.getRoleTemplates() : RE.ROLE_TEMPLATES;
+          const roleKeys = Object.keys(templates);
+          let selectedRole = roleKeys[1] || roleKeys[0];
+          const renderRoles = () => {
+            const tpl = templates[selectedRole] || { label: selectedRole, permissions: [] };
+            const activePerms = new Set(tpl.permissions || []);
+            const affectedUsers = (state.users || []).filter((u) => u.role === selectedRole);
+            const logs = Array.isArray(state.auditLogs) ? state.auditLogs : [];
+            body.innerHTML = `
+              <div class="card" style="margin-bottom:16px;">
+                <div class="card-header">
+                  <h3 class="card-title">إدارة صلاحيات الأدوار الوظيفية</h3>
+                  <span class="badge badge-info">المستخدمون المتأثرون بهذا الدور: ${affectedUsers.length}</span>
+                </div>
+                <div class="card-body">
+                  <div class="form-grid" style="margin-bottom:12px;">
+                    <div class="field col-6">
+                      <label>اختر الدور الوظيفي</label>
+                      <select id="rl-select" class="select">
+                        ${roleKeys.map((k) => `<option value="${esc(k)}" ${k === selectedRole ? 'selected' : ''}>${esc(templates[k].label)}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="field col-6" style="display:flex;align-items:flex-end;">
+                      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;">
+                        <input type="checkbox" id="rl-sync-users" /> تطبيق التغييرات على جميع المستخدمين الحاليين في هذا الدور (${affectedUsers.length})
+                      </label>
+                    </div>
+                  </div>
+                  <div class="grid grid-3" style="gap:8px;background:var(--bg-surface-2);padding:12px;border-radius:10px;border:1px solid var(--border-color);margin-bottom:14px;">
+                    ${RE.PERMISSIONS_LIST.map((pm) => `
+                      <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
+                        <input type="checkbox" class="rl-perm-cb" value="${esc(pm.id)}" ${activePerms.has(pm.id) ? 'checked' : ''} />
+                        <span>${esc(pm.label)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="rl-save" class="btn btn-primary">حفظ صلاحيات الدور</button>
+                    <button type="button" id="rl-reset" class="btn btn-outline">استعادة الافتراضي للدور</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header"><h3 class="card-title">سجل تغييرات الإعدادات والصلاحيات</h3></div>
+                <div class="card-body">
+                  ${logs.length ? logs.slice(0, 15).map((lg) => `
+                    <div style="padding:8px 10px;border-bottom:1px solid var(--border-color);font-size:12.5px;">
+                      <strong>${esc(lg.by || 'مسؤول')}</strong>: ${esc(lg.summary || lg.action)}
+                      <span style="color:var(--text-muted);font-size:11.5px;"> (${RE.ui.formatDate(lg.at)})</span>
+                    </div>
+                  `).join('') : '<div style="font-size:13px;color:var(--text-muted);">لا توجد تغييرات مسجلة بعد — سيتم تسجيل كل تعديل في الصلاحيات والإعدادات تلقائياً.</div>'}
+                </div>
+              </div>
+            `;
+            body.querySelector('#rl-select').onchange = (e) => { selectedRole = e.target.value; renderRoles(); };
+            body.querySelector('#rl-reset').onclick = () => {
+              const def = RE.ROLE_TEMPLATES[selectedRole];
+              if (!def) return;
+              templates[selectedRole] = { label: def.label, permissions: [...def.permissions] };
+              renderRoles();
+            };
+            body.querySelector('#rl-save').onclick = async () => {
+              const chosen = Array.from(body.querySelectorAll('.rl-perm-cb:checked')).map((c) => c.value);
+              s.roleTemplates = s.roleTemplates || {};
+              s.roleTemplates[selectedRole] = { label: tpl.label, permissions: chosen };
+              const activeUser = RE.auth.getActiveUser();
+              const nowIso = new Date().toISOString();
+              state.auditLogs = Array.isArray(state.auditLogs) ? state.auditLogs : [];
+              state.auditLogs.unshift({
+                id: RE.storage.uid('aud'),
+                at: nowIso,
+                by: activeUser?.name || 'مسؤول',
+                action: 'permissions_updated',
+                summary: `تعديل صلاحيات دور «${tpl.label}» (${chosen.length} صلاحية)`
+              });
+              if (body.querySelector('#rl-sync-users').checked) {
+                for (const u of affectedUsers) {
+                  u.permissions = [...chosen];
+                  if (RE.auth.isCloudMode() && RE.cloud?.adminUserAction) {
+                    await RE.cloud.adminUserAction({ action: 'update', user: { ...u, permissions: chosen } });
+                  }
+                }
+              }
+              RE.storage.commit();
+              RE.bus.emit('settings:updated');
+              toast(`تم حفظ صلاحيات دور «${tpl.label}»`, 'success');
+              renderRoles();
+            };
+          };
+          renderRoles();
         }
 
         if (activeTab === 'future') {

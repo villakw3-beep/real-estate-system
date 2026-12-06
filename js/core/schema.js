@@ -56,10 +56,20 @@
     { id: 'rented', label: 'مؤجر' },
     { id: 'vacant', label: 'شاغر' }
   ];
+  RE.PROPERTY_PURPOSES = [
+    { id: 'sale', label: 'للبيع', badge: 'badge-primary' },
+    { id: 'rent', label: 'للإيجار', badge: 'badge-info' },
+    { id: 'exchange', label: 'للمقايضة / البدل', badge: 'badge-accent' }
+  ];
+  RE.RENT_FREQUENCIES = [
+    { id: 'monthly', label: 'شهري' },
+    { id: 'quarterly', label: 'ربع سنوي' },
+    { id: 'semi_annual', label: 'نصف سنوي' },
+    { id: 'annual', label: 'سنوي' }
+  ];
   RE.PROPERTY_SOURCE_TYPES = [
-    { id: 'direct', label: 'عقار مباشر' },
-    { id: 'indirect', label: 'عقار غير مباشر' },
-    { id: 'broker', label: 'مسوق عقاري' }
+    { id: 'direct', label: 'مباشر (إدخال يدوي)' },
+    { id: 'indirect', label: 'غير مباشر (موظف / وسيط مسجل)' }
   ];
 
   RE.CUSTOM_TYPE_ICONS = [
@@ -336,20 +346,38 @@
 
   RE.CONTRACT_DEAL_TYPES = [
     { id: 'sale', label: 'عقد بيع', badge: 'badge-primary' },
-    { id: 'rent', label: 'عقد إيجار', badge: 'badge-info' }
+    { id: 'rent', label: 'عقد إيجار', badge: 'badge-info' },
+    { id: 'exchange', label: 'عقد مقايضة / بدل', badge: 'badge-accent' }
   ];
 
   RE.CONTRACT_STATUSES = [
-    { id: 'active', label: 'ساري / قيد التنفيذ', badge: 'badge-info' },
+    { id: 'draft', label: 'مسودة', badge: 'badge-warning' },
+    { id: 'under_review', label: 'قيد المراجعة', badge: 'badge-accent' },
+    { id: 'active', label: 'ساري / معتمد', badge: 'badge-info' },
     { id: 'completed', label: 'مكتمل ومبرم', badge: 'badge-success' },
-    { id: 'draft', label: 'مسودة اتفاق', badge: 'badge-warning' },
+    { id: 'cancelled', label: 'ملغي', badge: 'badge-danger' }
+  ];
+
+  RE.ACCOUNTING_KINDS = [
+    { id: 'income', label: 'إيراد', badge: 'badge-success', sign: 1 },
+    { id: 'expense', label: 'مصروف', badge: 'badge-danger', sign: -1 },
+    { id: 'payment', label: 'دفعة مالية', badge: 'badge-info', sign: 1 },
+    { id: 'tax', label: 'ضريبة', badge: 'badge-warning', sign: -1 },
+    { id: 'fee', label: 'رسوم', badge: 'badge-neutral', sign: -1 }
+  ];
+
+  RE.ACCOUNTING_STATUSES = [
+    { id: 'draft', label: 'مسودة', badge: 'badge-neutral' },
+    { id: 'under_review', label: 'قيد المراجعة', badge: 'badge-accent' },
+    { id: 'due', label: 'مستحق', badge: 'badge-warning' },
+    { id: 'paid', label: 'مدفوع / محصّل', badge: 'badge-success' },
     { id: 'cancelled', label: 'ملغي', badge: 'badge-danger' }
   ];
 
   RE.COMMISSION_COLLECTION_STATUSES = [
-    { id: 'pending', label: 'بانتظار التحصيل', badge: 'badge-warning' },
+    { id: 'pending', label: 'مستحق / بانتظار التحصيل', badge: 'badge-warning' },
     { id: 'partial', label: 'تحصيل جزئي', badge: 'badge-info' },
-    { id: 'collected', label: 'محصّلة بالكامل', badge: 'badge-success' }
+    { id: 'collected', label: 'مدفوعة / محصّلة بالكامل', badge: 'badge-success' }
   ];
 
   RE.COMMISSION_PAYER_SIDES = [
@@ -360,7 +388,7 @@
 
   RE.calculateContractCommission = function (input = {}) {
     const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-    const dealType = input.dealType === 'rent' ? 'rent' : 'sale';
+    const dealType = input.dealType === 'rent' ? 'rent' : (input.dealType === 'exchange' ? 'exchange' : 'sale');
 
     let dealAmount = 0;
     let monthlyRent = Math.max(0, Number(input.monthlyRent) || 0);
@@ -460,16 +488,27 @@
   RE.PERMISSIONS_LIST = [
     { id: 'dashboard.view', label: 'عرض الرئيسية' },
     { id: 'properties.view', label: 'عرض العقارات والخريطة' },
-    { id: 'properties.create', label: 'إضافة وتعديل واستيراد العقارات' },
+    { id: 'properties.create', label: 'إضافة واستيراد العقارات' },
+    { id: 'properties.edit', label: 'تعديل العقارات' },
     { id: 'properties.delete', label: 'حذف العقارات' },
+    { id: 'properties.export', label: 'تصدير وطباعة العقارات' },
     { id: 'owners.view', label: 'الاطلاع على سجل الملاك السري' },
     { id: 'owners.manage', label: 'إضافة وتعديل وحذف الملاك' },
     { id: 'requests.view', label: 'عرض الطلبات ومسار الصفقات والمعاينات' },
     { id: 'requests.create', label: 'إدارة الطلبات وجدولة المعاينات' },
     { id: 'matching.view', label: 'استخدام المطابقة الذكية' },
-    { id: 'contracts.view', label: 'عرض العقود والعمولات' },
-    { id: 'contracts.manage', label: 'إبرام وتعديل العقود وسندات العمولات' },
+    { id: 'contracts.view', label: 'عرض العقود والصفقات' },
+    { id: 'contracts.manage', label: 'إبرام وتعديل العقود' },
+    { id: 'contracts.approve', label: 'اعتماد العقود' },
     { id: 'contracts.delete', label: 'حذف العقود' },
+    { id: 'contracts.export', label: 'تصدير وطباعة العقود' },
+    { id: 'accounting.view', label: 'عرض المعاملات المحاسبية والمالية' },
+    { id: 'accounting.manage', label: 'إضافة وتعديل المعاملات المحاسبية' },
+    { id: 'accounting.approve', label: 'اعتماد المعاملات المالية' },
+    { id: 'accounting.export', label: 'تصدير التقارير المحاسبية' },
+    { id: 'commissions.view', label: 'عرض العمولات وحصص الوسطاء' },
+    { id: 'commissions.manage', label: 'إدارة دفعات وسندات العمولات' },
+    { id: 'commissions.approve', label: 'اعتماد وصرف العمولات' },
     { id: 'partners.manage', label: 'إدارة المكاتب والبث التسويقي' },
     { id: 'reports.view', label: 'عرض التقارير والإحصائيات' },
     { id: 'notifications.view', label: 'إدارة الإشعارات' },
@@ -486,29 +525,54 @@
     sales_manager: {
       label: 'مدير المبيعات والعقارات',
       permissions: [
-        'dashboard.view', 'properties.view', 'properties.create', 'owners.view', 'owners.manage',
-        'requests.view', 'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
+        'dashboard.view', 'properties.view', 'properties.create', 'properties.edit', 'properties.export',
+        'owners.view', 'owners.manage',
+        'requests.view', 'requests.create', 'matching.view',
+        'contracts.view', 'contracts.manage', 'contracts.approve', 'contracts.export',
+        'accounting.view', 'accounting.manage', 'accounting.approve', 'accounting.export',
+        'commissions.view', 'commissions.manage', 'commissions.approve',
         'partners.manage', 'reports.view', 'notifications.view'
       ]
     },
     broker: {
       label: 'وسيط عقاري',
       permissions: [
-        'dashboard.view', 'properties.view', 'properties.create', 'requests.view',
-        'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
+        'dashboard.view', 'properties.view', 'properties.create', 'properties.edit', 'properties.export',
+        'requests.view', 'requests.create', 'matching.view',
+        'contracts.view', 'contracts.manage', 'contracts.export',
+        'commissions.view',
         'partners.manage', 'notifications.view'
       ]
     },
     data_entry: {
       label: 'مدخل بيانات',
       permissions: [
-        'dashboard.view', 'properties.view', 'properties.create', 'requests.view', 'requests.create', 'notifications.view'
+        'dashboard.view', 'properties.view', 'properties.create', 'properties.edit',
+        'requests.view', 'requests.create', 'notifications.view'
       ]
     },
     viewer: {
       label: 'مستعرض (قراءة فقط)',
       permissions: ['dashboard.view', 'properties.view', 'requests.view', 'contracts.view', 'reports.view']
     }
+  };
+
+  RE.getRoleTemplates = function () {
+    const custom = (RE.storage && RE.storage.getState()?.settings?.roleTemplates) || {};
+    const out = {};
+    Object.entries(RE.ROLE_TEMPLATES).forEach(([k, tpl]) => {
+      const ov = custom[k];
+      out[k] = {
+        label: ov?.label || tpl.label,
+        permissions: Array.isArray(ov?.permissions) ? [...ov.permissions] : [...tpl.permissions]
+      };
+    });
+    Object.entries(custom).forEach(([k, ov]) => {
+      if (!out[k] && ov && Array.isArray(ov.permissions)) {
+        out[k] = { label: ov.label || k, permissions: [...ov.permissions] };
+      }
+    });
+    return out;
   };
 
   RE.DEFAULT_SETTINGS = {

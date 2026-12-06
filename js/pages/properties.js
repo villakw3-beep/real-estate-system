@@ -6,7 +6,7 @@
   const selectedIds = new Set();
   let viewMode = 'grid';
   let activeScopeTab = 'available'; // available | all | drafts
-  let filters = { q: '', typeId: '', governorate: '', status: '' };
+  let filters = { q: '', typeId: '', governorate: '', status: '', sourceType: '', staffId: '' };
 
   function openShareSelectedModal() {
     const state = RE.storage.getState();
@@ -99,6 +99,8 @@
           if (filters.typeId && p.typeId !== filters.typeId) return false;
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
+          if (filters.sourceType && (p.source?.type || 'direct') !== filters.sourceType) return false;
+          if (filters.staffId && p.source?.marketerId !== filters.staffId && p.enteredByUserId !== filters.staffId) return false;
           if (q) {
             const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.avenue || ''} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
@@ -135,6 +137,15 @@
               <select id="prop-filter-status" class="select">
                 <option value="">كل الحالات</option>
                 ${RE.PROPERTY_STATUSES.map((s) => `<option value="${esc(s.id)}" ${filters.status === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+              </select>
+              <select id="prop-filter-source" class="select">
+                <option value="">كل المصادر</option>
+                <option value="direct" ${filters.sourceType === 'direct' ? 'selected' : ''}>مباشر</option>
+                <option value="indirect" ${filters.sourceType === 'indirect' ? 'selected' : ''}>غير مباشر</option>
+              </select>
+              <select id="prop-filter-staff" class="select">
+                <option value="">كل الموظفين</option>
+                ${(state.users || []).map((u) => `<option value="${esc(u.id)}" ${filters.staffId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
               </select>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -285,6 +296,8 @@
         container.querySelector('#prop-filter-type').onchange = (e) => { filters.typeId = e.target.value; paint(); };
         container.querySelector('#prop-filter-gov').onchange = (e) => { filters.governorate = e.target.value; paint(); };
         container.querySelector('#prop-filter-status').onchange = (e) => { filters.status = e.target.value; paint(); };
+        container.querySelector('#prop-filter-source').onchange = (e) => { filters.sourceType = e.target.value; paint(); };
+        container.querySelector('#prop-filter-staff').onchange = (e) => { filters.staffId = e.target.value; paint(); };
         container.querySelector('#view-grid-btn').onclick = () => { viewMode = 'grid'; paint(); };
         container.querySelector('#view-table-btn').onclick = () => { viewMode = 'table'; paint(); };
 

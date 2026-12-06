@@ -91,11 +91,11 @@
           </div>
         </div>
 
-        ${RE.auth.can('contracts.view') ? `
+        ${RE.auth.can('contracts.view') || RE.auth.can('accounting.view') ? `
           <div class="card" style="margin-bottom:20px;">
             <div class="card-header">
-              <h3 class="card-title">${icon('contract')} ملخص الصفقات والعقود والعمولات</h3>
-              <button class="btn btn-ghost btn-sm" data-nav="contracts">إدارة العقود ←</button>
+              <h3 class="card-title">${icon('contract')} ملخص الصفقات والعقود والعمولات والمستحقات</h3>
+              <button class="btn btn-ghost btn-sm" data-nav="contracts">إدارة العقود والمالية ←</button>
             </div>
             <div class="card-body">
               <div class="comm-stat-grid">
@@ -103,12 +103,29 @@
                   <span>العقود المعتمدة</span>
                   <strong>${validContracts.length} عقد</strong>
                 </div>
+                <div class="comm-stat-item">
+                  <span>عقود تقارب الانتهاء (30 يوم)</span>
+                  ${(() => {
+                    const nowMs = Date.now();
+                    const in30Ms = nowMs + 30 * 86400000;
+                    const expiringCnt = validContracts.filter((c) => c.endDate && new Date(c.endDate).getTime() <= in30Ms && c.status === 'active').length;
+                    return `<strong style="color:${expiringCnt > 0 ? '#b45309' : '#15803d'};">${expiringCnt} عقد</strong>`;
+                  })()}
+                </div>
+                <div class="comm-stat-item">
+                  <span>دفعات محاسبية مستحقة</span>
+                  ${(() => {
+                    const dueTx = (state.accountingTransactions || []).filter((t) => t.status === 'due' || t.status === 'under_review');
+                    const dueSum = dueTx.reduce((s, t) => s + Number(t.amount || 0), 0);
+                    return `<strong style="color:${dueSum > 0 ? '#b45309' : '#15803d'};">${formatPrice(dueSum)} (${dueTx.length})</strong>`;
+                  })()}
+                </div>
                 <div class="comm-stat-item highlight">
                   <span>صافي عمولات الشركة</span>
                   <strong>${formatPrice(totalNetComm)}</strong>
                 </div>
                 <div class="comm-stat-item">
-                  <span>عمولات متبقية للتحصيل</span>
+                  <span>عمولات غير مدفوعة / للتحصيل</span>
                   <strong style="color:${totalPendingComm > 0 ? '#b45309' : '#15803d'};">${formatPrice(totalPendingComm)}</strong>
                 </div>
               </div>

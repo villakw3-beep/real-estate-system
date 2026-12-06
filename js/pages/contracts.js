@@ -3,7 +3,8 @@
   const RE = (global.RE = global.RE || {});
   RE.pages = RE.pages || {};
 
-  let activeScopeTab = 'all'; // all | sale | rent | pending_collection | draft
+  let activeMainSection = 'contracts'; // contracts | accounting | commissions | reports
+  let activeScopeTab = 'all'; // all | sale | rent | exchange | pending_collection | draft
   let filters = { q: '', status: '', marketerId: '' };
 
   function getDealTypeMeta(id) {
@@ -585,6 +586,8 @@
       state.contracts = Array.isArray(state.contracts) ? state.contracts : [];
       const { esc, toast, icon, openModal, closeModal, formatPrice, formatDate } = RE.ui;
       const canManage = RE.auth.can('contracts.manage');
+      const canApprove = RE.auth.can('contracts.approve');
+      const canExport = RE.auth.can('contracts.export') || RE.auth.can('accounting.export');
       const canDelete = RE.auth.can('contracts.delete') || RE.auth.can('properties.delete');
 
       let consumedParam = false;
@@ -989,6 +992,8 @@
                   <div style="font-size:16px;font-weight:800;">${esc(c.propertyTitle || 'صفقة عقارية')}</div>
                   <div style="font-size:12.5px;color:var(--text-secondary);">
                     تاريخ العقد: <strong>${esc(formatDate(c.contractDate))}</strong>
+                    ${c.startDate || c.endDate ? ` • المدة: <strong>${esc(c.startDate || '—')} ← ${esc(c.endDate || '—')}</strong>` : ''}
+                    ${c.approvedByName ? ` • اعتمدها: <strong style="color:#15803d;">${esc(c.approvedByName)}</strong>` : ''}
                     ${c.referenceNo ? ` • رقم الدفتر/المرجع: <strong>${esc(c.referenceNo)}</strong>` : ''}
                     ${linkedProp ? ` • <button type="button" id="cnt-det-open-prop" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:12px;">عرض بطاقة العقار (${esc(linkedProp.code)})</button>` : ''}
                   </div>
@@ -1055,6 +1060,15 @@
                 ${c.paymentNotes ? `<div style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;"><strong>بيان الدفع:</strong> ${esc(c.paymentNotes)}</div>` : ''}
               </div>
 
+              ${Array.isArray(c.auditTrail) && c.auditTrail.length ? `
+                <div style="font-size:12px;padding:10px 12px;border-radius:10px;background:var(--bg-surface-2);border:1px solid var(--border-color);">
+                  <strong>🕒 سجل التدقيق والتغييرات:</strong>
+                  <div style="display:flex;flex-direction:column;gap:3px;margin-top:5px;">
+                    ${c.auditTrail.slice(0, 8).map((a) => `<div>• <strong>${esc(a.by || 'موظف')}</strong>: ${esc(a.action)} <span style="color:var(--text-muted);">(${formatDate(a.at)})</span></div>`).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
               ${c.notes ? `
                 <div style="font-size:13px;color:var(--text-secondary);padding:10px 12px;border-radius:10px;background:var(--bg-surface-2);">
                   <strong>شروط وملاحظات العقد:</strong>
@@ -1064,7 +1078,8 @@
             </div>
           `,
           footerHtml: `
-            <button type="button" class="btn btn-accent" id="cnt-det-print">${icon('printer')} معاينة وطباعة / PDF</button>
+            ${canApprove && c.status === 'under_review' ? `<button type="button" class="btn btn-primary" id="cnt-det-approve">✓ اعتماد العقد</button>` : ''}
+            ${canExport ? `<button type="button" class="btn btn-accent" id="cnt-det-print">${icon('printer')} معاينة وطباعة / PDF</button>` : ''}
             ${c.status !== 'cancelled' && c.status !== 'draft' ? `<button type="button" class="btn btn-primary" id="cnt-det-pay">💰 الدفعات والسندات (${(c.payments || []).length})</button>` : ''}
             ${canManage && c.status !== 'cancelled' && c.status !== 'draft' && !(c.payments || []).length ? `<button type="button" class="btn btn-outline" id="cnt-det-col">تحديث سريع للتحصيل</button>` : ''}
             ${canManage ? `<button type="button" class="btn btn-outline" id="cnt-det-edit">${icon('edit')} تعديل العقد</button>` : ''}
@@ -1079,7 +1094,26 @@
             RE.ui.openPropertyDetailModal(linkedProp.id);
           };
         }
-        modal.querySelector('#cnt-det-print').onclick = () => openContractPrintModal(c.id);
+        const apBtn = modal.querySelector('#cnt-det-approve');
+        if (apBtn) {
+          apBtn.onclick = () => {
+            const u = RE.auth.getActiveUser();
+            const nowIso = new Date().toISOString();
+            c.status = 'active';
+            c.approvedByName = u?.name || 'المدير';
+            c.approvedAt = nowIso;
+            c.updatedAt = nowIso;
+            c.auditTrail = Array.isArray(c.auditTrail) ? c.auditTrail : [];
+            c.auditTrail.unshift({ at: nowIso, by: c.approvedByName, action: 'اعتماد العقد وتفعيله' });
+            RE.storage.commit();
+            RE.bus.emit('contract:updated', c);
+            closeModal();
+            toast(`تم اعتماد العقد [${c.code}] بنجاح`, 'success');
+            paint();
+          };
+        }
+        const prBtn = modal.querySelector('#cnt-det-print');
+        if (prBtn) prBtn.onclick = () => openContractPrintModal(c.id);
         const payBtn = modal.querySelector('#cnt-det-pay');
         if (payBtn) payBtn.onclick = () => openPaymentsModal(c.id);
         const colBtn = modal.querySelector('#cnt-det-col');
@@ -1151,6 +1185,8 @@
           dealType: defaultDealType,
           status: editContract?.status || 'active',
           contractDate: (editContract?.contractDate || new Date().toISOString().slice(0, 10)).slice(0, 10),
+          startDate: (editContract?.startDate || '').slice(0, 10),
+          endDate: (editContract?.endDate || '').slice(0, 10),
           referenceNo: editContract?.referenceNo || '',
           propertyId: editContract?.propertyId || prefillPropId || '',
           propertyTitle: defaultPropTitle,
@@ -1196,6 +1232,7 @@
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="btn ${draft.dealType === 'sale' ? 'btn-primary' : 'btn-outline'}" data-cf-deal="sale">🏷️ عقد بيع</button>
                   <button type="button" class="btn ${draft.dealType === 'rent' ? 'btn-primary' : 'btn-outline'}" data-cf-deal="rent">🔑 عقد إيجار</button>
+                  <button type="button" class="btn ${draft.dealType === 'exchange' ? 'btn-primary' : 'btn-outline'}" data-cf-deal="exchange">🔄 عقد مقايضة / بدل</button>
                 </div>
               </div>
 
@@ -1212,6 +1249,14 @@
               <div class="field col-4">
                 <label>رقم الدفتر / المرجع الرسمي (اختياري)</label>
                 <input id="cf-ref" class="input" dir="ltr" placeholder="BK-2026-014" value="${esc(draft.referenceNo)}" />
+              </div>
+              <div class="field col-6">
+                <label>تاريخ بداية العقد (اختياري)</label>
+                <input id="cf-start-date" type="date" class="input" dir="ltr" value="${esc(draft.startDate)}" />
+              </div>
+              <div class="field col-6">
+                <label>تاريخ انتهاء العقد (اختياري)</label>
+                <input id="cf-end-date" type="date" class="input" dir="ltr" value="${esc(draft.endDate)}" />
               </div>
 
               <div class="field col-6">
@@ -1620,6 +1665,18 @@
           if (!propTitle) return toast('يرجى إدخال مسمى أو وصف العقار', 'warning');
           if (statusVal !== 'draft') {
             if (!p1Name || !p2Name) return toast('يرجى إدخال اسم الطرف الأول والطرف الثاني', 'warning');
+            const sDate = getEl('#cf-start-date')?.value || '';
+            const eDate = getEl('#cf-end-date')?.value || '';
+            if (sDate && eDate && eDate < sDate) {
+              return toast('تاريخ انتهاء العقد يجب أن يكون بعد تاريخ البداية', 'warning');
+            }
+            const pIdPre = getEl('#cf-property-id').value;
+            if (!isEdit && pIdPre && statusVal !== 'draft' && statusVal !== 'cancelled') {
+              const dupCnt = (state.contracts || []).find((x) => x.propertyId === pIdPre && x.status !== 'cancelled' && x.status !== 'draft');
+              if (dupCnt && !global.confirm(`تنبيه: يوجد عقد مسجل مسبقاً لهذا العقار [${dupCnt.code}]. هل تريد تسجيل عقد إضافي؟`)) {
+                return;
+              }
+            }
             if (dealType === 'sale' && calc.dealAmount <= 0) return toast('يرجى إدخال قيمة صفقة البيع', 'warning');
             if (dealType === 'rent' && calc.monthlyRent <= 0) return toast('يرجى إدخال قيمة الإيجار الشهري', 'warning');
           }
@@ -1658,6 +1715,12 @@
               status: statusVal,
               collectionStatus: calcInput.collectionStatus,
               contractDate: getEl('#cf-date').value || nowIso.slice(0, 10),
+              startDate: sDate,
+              endDate: eDate,
+              auditTrail: [
+                { at: nowIso, by: activeUser?.name || 'المستخدم', action: isEdit ? 'تعديل بيانات العقد' : 'إنشاء العقد' },
+                ...(Array.isArray(editContract?.auditTrail) ? editContract.auditTrail : [])
+              ],
               referenceNo: getEl('#cf-ref').value.trim(),
               propertyId: pId,
               propertyCode: linkedProp?.code || editContract?.propertyCode || '',
@@ -1758,6 +1821,7 @@
         return (state.contracts || []).filter((c) => {
           if (activeScopeTab === 'sale' && (c.dealType !== 'sale' || c.status === 'draft')) return false;
           if (activeScopeTab === 'rent' && (c.dealType !== 'rent' || c.status === 'draft')) return false;
+          if (activeScopeTab === 'exchange' && (c.dealType !== 'exchange' || c.status === 'draft')) return false;
           if (activeScopeTab === 'pending_collection') {
             if (c.status === 'draft' || c.status === 'cancelled' || c.collectionStatus === 'collected' || Number(c.grossCommission || 0) <= 0) return false;
           }
@@ -1791,6 +1855,29 @@
         const allNonDraft = all.filter((c) => c.status !== 'draft');
         const saleCountTab = allNonDraft.filter((c) => c.dealType === 'sale').length;
         const rentCountTab = allNonDraft.filter((c) => c.dealType === 'rent').length;
+        const exCountTab = allNonDraft.filter((c) => c.dealType === 'exchange').length;
+        const canSeeAcc = RE.auth.can('accounting.view') || RE.auth.can('accounting.manage') || RE.auth.can('contracts.view');
+        const canSeeComm = RE.auth.can('commissions.view') || RE.auth.can('contracts.view');
+        const mainTabsHtml = `
+          <div class="tabs" style="margin-bottom:14px;">
+            <button type="button" class="tab-btn ${activeMainSection === 'contracts' ? 'active' : ''}" data-main-sec="contracts">📄 العقود والصفقات (${all.length})</button>
+            ${canSeeAcc ? `<button type="button" class="tab-btn ${activeMainSection === 'accounting' ? 'active' : ''}" data-main-sec="accounting">💳 المعاملات المحاسبية (${(state.accountingTransactions || []).length})</button>` : ''}
+            ${canSeeComm ? `<button type="button" class="tab-btn ${activeMainSection === 'commissions' ? 'active' : ''}" data-main-sec="commissions">💰 العمولات ومستحقات الوسطاء</button>` : ''}
+            ${canSeeAcc ? `<button type="button" class="tab-btn ${activeMainSection === 'reports' ? 'active' : ''}" data-main-sec="reports">📈 التقارير المالية</button>` : ''}
+          </div>
+          <div id="fin-sub-host"></div>
+        `;
+        if (activeMainSection !== 'contracts' && RE.financialLedger) {
+          container.innerHTML = mainTabsHtml;
+          container.querySelectorAll('[data-main-sec]').forEach((b) => {
+            b.onclick = () => { activeMainSection = b.dataset.mainSec; paint(); };
+          });
+          const subHost = container.querySelector('#fin-sub-host');
+          if (activeMainSection === 'accounting') RE.financialLedger.renderAccountingTab(subHost, { onRefresh: paint });
+          else if (activeMainSection === 'commissions') RE.financialLedger.renderCommissionsTab(subHost, { openPaymentsModal });
+          else if (activeMainSection === 'reports') RE.financialLedger.renderFinancialReportsTab(subHost);
+          return;
+        }
         const pendingColCount = validDeals.filter((c) => c.collectionStatus !== 'collected' && Number(c.grossCommission || 0) > 0).length;
         const draftCount = all.filter((c) => c.status === 'draft').length;
 
@@ -1798,6 +1885,7 @@
         const staffUsers = state.users || [];
 
         container.innerHTML = `
+          ${mainTabsHtml}
           <div class="grid grid-4" style="margin-bottom:18px;">
             <div class="kpi-card">
               <div>
@@ -1837,6 +1925,7 @@
             <button type="button" class="tab-btn ${activeScopeTab === 'all' ? 'active' : ''}" data-cnt-tab="all">جميع العقود (${allNonDraft.length})</button>
             <button type="button" class="tab-btn ${activeScopeTab === 'sale' ? 'active' : ''}" data-cnt-tab="sale">عقود البيع (${saleCountTab})</button>
             <button type="button" class="tab-btn ${activeScopeTab === 'rent' ? 'active' : ''}" data-cnt-tab="rent">عقود الإيجار (${rentCountTab})</button>
+            <button type="button" class="tab-btn ${activeScopeTab === 'exchange' ? 'active' : ''}" data-cnt-tab="exchange">عقود المقايضة (${exCountTab})</button>
             <button type="button" class="tab-btn ${activeScopeTab === 'pending_collection' ? 'active' : ''}" data-cnt-tab="pending_collection">قيد التحصيل (${pendingColCount})</button>
             <button type="button" class="tab-btn ${activeScopeTab === 'draft' ? 'active' : ''}" data-cnt-tab="draft">مسودات (${draftCount})</button>
           </div>
@@ -1854,7 +1943,7 @@
               </select>
             </div>
             <div class="toolbar-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="cnt-monthly-csv" class="btn btn-outline">📊 كشف العمولات الشهري (CSV للمحاسب)</button>
+              ${canExport ? '<button id="cnt-monthly-csv" class="btn btn-outline">📊 كشف العمولات الشهري (CSV للمحاسب)</button>' : ''}
               ${canManage ? `<button id="cnt-add-btn" class="btn btn-primary">+ تسجيل عقد / صفقة جديدة</button>` : ''}
             </div>
           </div>
@@ -1974,7 +2063,8 @@
 
         const addBtn = container.querySelector('#cnt-add-btn');
         if (addBtn) addBtn.onclick = () => openContractFormModal(null);
-        container.querySelector('#cnt-monthly-csv').onclick = openMonthlyExportModal;
+        const csvBtn = container.querySelector('#cnt-monthly-csv'); if (csvBtn) csvBtn.onclick = openMonthlyExportModal;
+        container.querySelectorAll('[data-main-sec]').forEach((b) => { b.onclick = () => { activeMainSection = b.dataset.mainSec; paint(); }; });
         const emptyAddBtn = container.querySelector('#cnt-empty-add');
         if (emptyAddBtn) emptyAddBtn.onclick = () => openContractFormModal(null);
 

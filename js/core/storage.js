@@ -54,8 +54,10 @@
       owners: [],
       viewings: [],
       contracts: [],
+      accountingTransactions: [],
       shareLinks: [],
       notifications: [],
+      auditLogs: [],
       users: [],
       activeUserId: null,
       extensionsData: {

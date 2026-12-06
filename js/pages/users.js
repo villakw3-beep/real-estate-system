@@ -11,8 +11,9 @@
       const { esc, icon, toast, openModal, closeModal } = RE.ui;
 
       function openUserModal(editUser = null) {
+        const roleTemplates = RE.getRoleTemplates ? RE.getRoleTemplates() : RE.ROLE_TEMPLATES;
         const currentRole = editUser ? editUser.role : 'broker';
-        const currentPerms = new Set(editUser ? (editUser.permissions || []) : RE.ROLE_TEMPLATES[currentRole].permissions);
+        const currentPerms = new Set(editUser ? (editUser.permissions || []) : (roleTemplates[currentRole]?.permissions || []));
 
         const modal = openModal({
           title: editUser ? `تعديل المستخدم: ${esc(editUser.name)}` : 'إضافة مستخدم جديد',
@@ -41,7 +42,7 @@
               <div class="field col-6">
                 <label>الدور الوظيفي</label>
                 <select id="um-role" class="select">
-                  ${Object.entries(RE.ROLE_TEMPLATES).map(([k, v]) => `<option value="${k}" ${k === currentRole ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
+                  ${Object.entries(roleTemplates).map(([k, v]) => `<option value="${k}" ${k === currentRole ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}
                 </select>
               </div>
 
@@ -65,7 +66,7 @@
         });
 
         modal.querySelector('#um-role').onchange = (e) => {
-          const tpl = RE.ROLE_TEMPLATES[e.target.value];
+          const tpl = roleTemplates[e.target.value];
           if (!tpl) return;
           const set = new Set(tpl.permissions);
           modal.querySelectorAll('.um-perm-cb').forEach((cb) => {

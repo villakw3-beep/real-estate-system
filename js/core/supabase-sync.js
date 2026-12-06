@@ -40,7 +40,9 @@
     'properties',
     'customer_requests',
     'viewings',
+    'accounting_transactions',
     'contracts',
+    'accounting_transactions',
     'share_links',
     'code_counters',
     'notifications'
@@ -281,6 +283,8 @@
         is_draft: Boolean(clean.isDraft),
         governorate: String(clean.governorate || ''),
         area: String(clean.area || ''),
+        house_number: String(clean.houseNumber || ''),
+        plot_number: String(clean.plotNumber || ''),
         civil_number: String(clean.civilNumber || ''),
         price: Number(clean.price) || 0,
         size: Number(clean.size) || 0,
@@ -319,6 +323,10 @@
         status: String(clean.status || 'active'),
         collection_status: String(clean.collectionStatus || 'pending'),
         contract_date: String(clean.contractDate || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        start_date: clean.startDate ? String(clean.startDate).slice(0, 10) : null,
+        end_date: clean.endDate ? String(clean.endDate).slice(0, 10) : null,
+        approved_by_name: String(clean.approvedByName || ''),
+        approved_at: clean.approvedAt || null,
         property_id: sanitizeFk(clean.propertyId, propIds),
         request_id: sanitizeFk(clean.requestId, reqIds),
         marketer_id: sanitizeFk(clean.marketerId, userIds),
@@ -331,6 +339,52 @@
         partner_share: Number(clean.partnerShare) || 0,
         collected_amount: Number(clean.collectedAmount) || 0,
         data: clean
+      };
+    }
+    if (table === 'accounting_transactions') {
+      const cntIds = idSetFor(state.contracts);
+      const propIds = idSetFor(state.properties);
+      const reqIds = idSetFor(state.requests);
+      const userIds = idSetFor(state.users);
+      return {
+        id: clean.id,
+        code: String(clean.code || ''),
+        contract_id: sanitizeFk(clean.contractId, cntIds),
+        property_id: sanitizeFk(clean.propertyId, propIds),
+        request_id: sanitizeFk(clean.requestId, reqIds),
+        staff_id: sanitizeFk(clean.staffId, userIds),
+        kind: String(clean.kind || 'income'),
+        category: String(clean.category || ''),
+        amount: Math.max(0, Number(clean.amount) || 0),
+        tx_date: String(clean.txDate || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        due_date: clean.dueDate ? String(clean.dueDate).slice(0, 10) : null,
+        status: String(clean.status || 'due'),
+        payment_method: String(clean.paymentMethod || ''),
+        reference_no: String(clean.referenceNo || ''),
+        notes: String(clean.notes || ''),
+        data: clean
+      };
+    }
+    if (table === 'accounting_transactions') {
+      return {
+        ...baseData,
+        id: row.id,
+        code: row.code || baseData.code || '',
+        contractId: row.contract_id || baseData.contractId || '',
+        propertyId: row.property_id || baseData.propertyId || '',
+        requestId: row.request_id || baseData.requestId || '',
+        staffId: row.staff_id || baseData.staffId || '',
+        kind: row.kind || baseData.kind || 'income',
+        category: row.category || baseData.category || '',
+        amount: Number(row.amount ?? baseData.amount) || 0,
+        txDate: row.tx_date || baseData.txDate || '',
+        dueDate: row.due_date || baseData.dueDate || '',
+        status: row.status || baseData.status || 'due',
+        paymentMethod: row.payment_method || baseData.paymentMethod || '',
+        referenceNo: row.reference_no || baseData.referenceNo || '',
+        notes: row.notes || baseData.notes || '',
+        _version: row.version || 1,
+        _updatedAt: row.updated_at || null
       };
     }
     if (table === 'share_links') {
@@ -493,6 +547,8 @@
         typeId: row.type_id || baseData.typeId || '',
         governorate: row.governorate || '',
         area: row.area || '',
+        houseNumber: row.house_number || baseData.houseNumber || '',
+        plotNumber: row.plot_number || baseData.plotNumber || '',
         status: row.status || 'active',
         minPrice: Number(row.min_price) || 0,
         maxPrice: Number(row.max_price) || 0,
@@ -510,6 +566,10 @@
         status: row.status || baseData.status || 'active',
         collectionStatus: row.collection_status || baseData.collectionStatus || 'pending',
         contractDate: row.contract_date || baseData.contractDate || '',
+        startDate: row.start_date || baseData.startDate || '',
+        endDate: row.end_date || baseData.endDate || '',
+        approvedByName: row.approved_by_name || baseData.approvedByName || '',
+        approvedAt: row.approved_at || baseData.approvedAt || '',
         propertyId: row.property_id || baseData.propertyId || '',
         requestId: row.request_id || baseData.requestId || '',
         marketerId: row.marketer_id || baseData.marketerId || '',
@@ -578,6 +638,7 @@
       customer_requests: 'requests',
       viewings: 'viewings',
       contracts: 'contracts',
+      accounting_transactions: 'accountingTransactions',
       share_links: 'shareLinks',
       notifications: 'notifications'
     };
@@ -617,12 +678,13 @@
     if (table === 'property_types' || table === 'site_position_options') {
       return perms.has('property_types.manage') || perms.has('settings.manage');
     }
-    if (table === 'code_counters') return perms.has('properties.create') || perms.has('property_types.manage') || perms.has('contracts.manage');
+    if (table === 'code_counters') return perms.has('properties.create') || perms.has('property_types.manage') || perms.has('contracts.manage') || perms.has('accounting.manage');
     if (table === 'owners') return perms.has('owners.manage');
     if (table === 'properties') return perms.has('properties.create');
     if (table === 'customer_requests') return perms.has('requests.create');
     if (table === 'viewings') return perms.has('requests.create') || perms.has('properties.create') || perms.has('contracts.manage');
-    if (table === 'contracts') return perms.has('contracts.manage') || perms.has('properties.create');
+    if (table === 'contracts') return perms.has('contracts.manage') || perms.has('contracts.approve') || perms.has('properties.create');
+    if (table === 'accounting_transactions') return perms.has('accounting.manage') || perms.has('accounting.approve') || perms.has('contracts.manage');
     if (table === 'partners') return perms.has('partners.manage') || perms.has('properties.create');
     if (table === 'external_brokers' || table === 'share_links') {
       return perms.has('partners.manage') || perms.has('properties.create');
@@ -640,6 +702,7 @@
     if (table === 'customer_requests') return perms.has('requests.create');
     if (table === 'viewings') return perms.has('requests.create') || perms.has('properties.delete') || perms.has('contracts.delete');
     if (table === 'contracts') return perms.has('contracts.delete') || perms.has('properties.delete');
+    if (table === 'accounting_transactions') return perms.has('accounting.manage') || perms.has('contracts.delete');
     if (table === 'partners' || table === 'external_brokers' || table === 'share_links') {
       return perms.has('partners.manage');
     }
@@ -767,6 +830,7 @@
         customer_requests: 'requests',
         viewings: 'viewings',
         contracts: 'contracts',
+        accounting_transactions: 'accountingTransactions',
         share_links: 'shareLinks',
         notifications: 'notifications'
       };
@@ -785,7 +849,7 @@
             state[key][idx] = item;
           }
         } else {
-          if (table === 'properties' || table === 'customer_requests' || table === 'viewings' || table === 'owners' || table === 'contracts' || table === 'partners' || table === 'notifications') {
+          if (table === 'properties' || table === 'customer_requests' || table === 'viewings' || table === 'owners' || table === 'contracts' || table === 'accounting_transactions' || table === 'partners' || table === 'notifications') {
             state[key].unshift(item);
           } else {
             state[key].push(item);
@@ -1120,6 +1184,20 @@
     return RE.numbering ? RE.numbering.allocateNextContractCode(prefix) : `${prefix}-0001`;
   }
 
+  async function allocateServerTxCode(explicitPrefix = 'TX') {
+    const prefix = String(explicitPrefix || 'TX').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'TX';
+    if (!isReady() || !isAuthenticated()) {
+      return RE.numbering ? RE.numbering.allocateNextTxCode(prefix) : `${prefix}-${Date.now().toString().slice(-4)}`;
+    }
+    const { data, error } = await client.rpc('allocate_transaction_code', {
+      p_prefix: prefix
+    });
+    if (!error && data) {
+      return String(data);
+    }
+    return RE.numbering ? RE.numbering.allocateNextTxCode(prefix) : `${prefix}-0001`;
+  }
+
   async function pullFullState() {
     if (!client || !ready) return false;
     const state = RE.storage.getState();
@@ -1152,6 +1230,7 @@
       client.from('customer_requests').select('*').order('created_at', { ascending: false }),
       client.from('viewings').select('*').order('viewing_date', { ascending: false }).order('created_at', { ascending: false }),
       client.from('contracts').select('*').order('contract_date', { ascending: false }).order('created_at', { ascending: false }),
+      client.from('accounting_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }),
       client.from('share_links').select('*').order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
       client.from('media_assets').select('*')
@@ -1211,6 +1290,9 @@
       if (Array.isArray(contractsRes.data)) {
         state.contracts = contractsRes.data.map((r) => deserializeRow('contracts', r));
       }
+      if (accountingTxRes && Array.isArray(accountingTxRes.data)) {
+        state.accountingTransactions = accountingTxRes.data.map((r) => deserializeRow('accounting_transactions', r));
+      }
       if (Array.isArray(sharesRes.data)) {
         state.shareLinks = sharesRes.data.map((r) => deserializeRow('share_links', r));
       }
@@ -1263,7 +1345,7 @@
     if (alreadyMigrated && !cloudIsEmpty) return;
 
     const serverIdsByKey = {};
-    ['propertyTypes', 'sitePositionOptions', 'partners', 'externalBrokers', 'properties', 'requests', 'contracts', 'shareLinks'].forEach((k) => {
+    ['propertyTypes', 'sitePositionOptions', 'partners', 'externalBrokers', 'properties', 'requests', 'contracts', 'accountingTransactions', 'shareLinks'].forEach((k) => {
       serverIdsByKey[k] = new Set((cloudState[k] || []).map((x) => x && x.id).filter(Boolean));
     });
     const serverPropCodes = new Set(
@@ -1362,6 +1444,9 @@
       if (canWriteTable('contracts')) {
         migratedCount += await mergeList('contracts', sourceData.contracts, 'contracts');
       }
+      if (canWriteTable('accounting_transactions')) {
+        migratedCount += await mergeList('accounting_transactions', sourceData.accountingTransactions, 'accountingTransactions');
+      }
       if (canWriteTable('share_links')) {
         migratedCount += await mergeList('share_links', sourceData.shareLinks, 'shareLinks');
       }
@@ -1403,6 +1488,7 @@
       'customer_requests',
       'viewings',
       'contracts',
+      'accounting_transactions',
       'share_links',
       'notifications',
       'media_assets',
@@ -2039,6 +2125,7 @@
 
     allocateServerCode,
     allocateServerContractCode,
+    allocateServerTxCode,
     queueAndSyncCommit,
     flushQueueNow,
     pullFullState,

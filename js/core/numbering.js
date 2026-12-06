@@ -107,6 +107,21 @@
       state.codeCounters[cleanPrefix] = number;
       RE.storage.commit();
       return code;
+    },
+
+    allocateNextTxCode(prefix = 'TX') {
+      const state = RE.storage.getState();
+      const cleanPrefix = String(prefix || 'TX').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'TX';
+      let counter = Number(state.codeCounters?.[cleanPrefix]) || 0;
+      (state.accountingTransactions || []).forEach((tx) => {
+        const m = String(tx.code || '').match(new RegExp(`^${cleanPrefix}-(\\d+)$`, 'i'));
+        if (m) counter = Math.max(counter, parseInt(m[1], 10));
+      });
+      const nextNum = counter + 1;
+      state.codeCounters = state.codeCounters || {};
+      state.codeCounters[cleanPrefix] = nextNum;
+      RE.storage.commit();
+      return this.formatCode(cleanPrefix, nextNum);
     }
   };
 })(window);
