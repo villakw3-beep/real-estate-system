@@ -84,6 +84,7 @@
       const canCreate = RE.auth.can('properties.create');
       const canDelete = RE.auth.can('properties.delete');
       const canShare = RE.auth.can('partners.manage');
+      const canSelect = true; // selection is used for partner sharing AND PDF comparison
 
       function getFiltered() {
         const q = filters.q.trim().toLowerCase();
@@ -142,6 +143,13 @@
                   ${icon('share')} مشاركة المحدد (${selectedIds.size})
                 </button>
               ` : ''}
+              ${selectedIds.size >= 2 ? `
+                <button id="btn-compare-selected" class="btn btn-outline btn-sm" ${selectedIds.size > 4 ? 'disabled title="الحد الأقصى 4 عقارات"' : ''}>
+                  ${icon('compare')} مقارنة PDF (${selectedIds.size})
+                </button>
+              ` : ''}
+              ${selectedIds.size ? `<button id="btn-clear-selected" class="btn btn-ghost btn-sm">إلغاء التحديد</button>` : ''}
+              ${canCreate ? `<button id="btn-import-props" class="btn btn-outline btn-sm">${icon('upload')} استيراد Excel / CSV</button>` : ''}
               <div style="display:flex;border:1px solid var(--border-color);border-radius:10px;overflow:hidden;">
                 <button id="view-grid-btn" class="btn btn-sm ${viewMode === 'grid' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">بطاقات</button>
                 <button id="view-table-btn" class="btn btn-sm ${viewMode === 'table' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">جدول</button>
@@ -152,7 +160,7 @@
 
           <div style="margin-bottom:12px;font-size:13px;color:var(--text-secondary);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <span>النتائج المعروضة: <strong>${list.length}</strong> عقار</span>
-            ${canShare && list.length ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="checkbox" id="select-all-props" ${list.length && list.every((p) => selectedIds.has(p.id)) ? 'checked' : ''} /> تحديد الكل للمشاركة</label>` : ''}
+            ${canSelect && list.length ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="checkbox" id="select-all-props" ${list.length && list.every((p) => selectedIds.has(p.id)) ? 'checked' : ''} /> تحديد الكل</label>` : ''}
           </div>
 
           ${!list.length ? `
@@ -178,7 +186,7 @@
                       </div>
                       <div class="property-thumb-bottom">
                         <span class="photo-count-pill">📷 ${count} صورة</span>
-                        ${canShare && !p.isDraft ? `
+                        ${canSelect && !p.isDraft ? `
                           <label style="background:rgba(15,20,18,0.75);color:#fff;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;" onclick="event.stopPropagation()">
                             <input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${checked ? 'checked' : ''} /> تحديد
                           </label>
@@ -217,7 +225,7 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      ${canShare ? '<th>تحديد</th>' : ''}
+                      ${canSelect ? '<th>تحديد</th>' : ''}
                       <th>الكود</th>
                       <th>النوع</th>
                       <th>المحافظة / المنطقة</th>
@@ -232,7 +240,7 @@
                       const st = getStatusMeta(p.status);
                       return `
                         <tr>
-                          ${canShare ? `<td>${!p.isDraft ? `<input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} />` : ''}</td>` : ''}
+                          ${canSelect ? `<td>${!p.isDraft ? `<input type="checkbox" class="prop-select-cb" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''} />` : ''}</td>` : ''}
                           <td><span class="code-chip">${esc(p.code)}</span></td>
                           <td><strong>${esc(p.typeLabel)}</strong></td>
                           <td>${esc(p.governorate || '—')} - ${esc(p.area || '—')}</td>
@@ -285,6 +293,25 @@
 
         const shareBtn = container.querySelector('#btn-share-selected');
         if (shareBtn) shareBtn.onclick = openShareSelectedModal;
+
+        const compareBtn = container.querySelector('#btn-compare-selected');
+        if (compareBtn) {
+          compareBtn.onclick = () => {
+            const ids = Array.from(selectedIds).filter((id) => state.properties.some((p) => p.id === id && !p.isDraft));
+            if (ids.length < 2 || ids.length > 4) return RE.ui.toast('حدد من 2 إلى 4 عقارات للمقارنة', 'warning');
+            RE.pdfCompare.openComparisonModal(ids);
+          };
+        }
+        const clearSelBtn = container.querySelector('#btn-clear-selected');
+        if (clearSelBtn) clearSelBtn.onclick = () => { selectedIds.clear(); paint(); };
+
+        const importBtn = container.querySelector('#btn-import-props');
+        if (importBtn) {
+          importBtn.onclick = () => RE.propertyImport.openImportModal(() => {
+            activeScopeTab = 'all';
+            paint();
+          });
+        }
 
         const selectAllCb = container.querySelector('#select-all-props');
         if (selectAllCb) {

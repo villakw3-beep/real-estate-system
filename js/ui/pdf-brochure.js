@@ -554,6 +554,9 @@
   }
 
   RE.pdf = {
+    prepareImagesForCanvas,
+    waitForImagesAndFonts,
+    sanitizeFileName,
     getSpecsSummaryCells,
     deriveDefaultPurpose,
     buildDefaultFileName,

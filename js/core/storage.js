@@ -51,6 +51,8 @@
       requests: [],
       partners: [],
       externalBrokers: [],
+      owners: [],
+      viewings: [],
       contracts: [],
       shareLinks: [],
       notifications: [],
@@ -139,6 +141,8 @@
           }
         }
 
+        if (!Array.isArray(state.owners)) state.owners = [];
+        if (!Array.isArray(state.viewings)) state.viewings = [];
         if (!Array.isArray(state.contracts)) {
           state.contracts = Array.isArray(state.extensionsData?.contracts) ? [...state.extensionsData.contracts] : [];
         }
@@ -146,10 +150,14 @@
         (state.users || []).forEach((u) => {
           if (!Array.isArray(u.permissions)) return;
           if (u.role === 'admin') {
-            ['contracts.view', 'contracts.manage', 'contracts.delete'].forEach((p) => {
+            ['contracts.view', 'contracts.manage', 'contracts.delete', 'owners.view', 'owners.manage'].forEach((p) => {
               if (!u.permissions.includes(p)) { u.permissions.push(p); permsUpdated = true; }
             });
-          } else if (u.role === 'sales_manager' || u.role === 'broker') {
+          } else if (u.role === 'sales_manager') {
+            ['contracts.view', 'contracts.manage', 'owners.view', 'owners.manage'].forEach((p) => {
+              if (!u.permissions.includes(p)) { u.permissions.push(p); permsUpdated = true; }
+            });
+          } else if (u.role === 'broker') {
             ['contracts.view', 'contracts.manage'].forEach((p) => {
               if (!u.permissions.includes(p)) { u.permissions.push(p); permsUpdated = true; }
             });

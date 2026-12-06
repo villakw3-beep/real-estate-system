@@ -440,23 +440,42 @@
     };
   };
 
+  RE.VIEWING_STATUSES = [
+    { id: 'scheduled', label: 'مجدولة', badge: 'badge-info' },
+    { id: 'completed', label: 'تمت المعاينة', badge: 'badge-primary' },
+    { id: 'interested', label: 'مهتم جداً', badge: 'badge-success' },
+    { id: 'negotiating', label: 'قيد التفاوض / سوم', badge: 'badge-warning' },
+    { id: 'not_suitable', label: 'غير مناسب', badge: 'badge-neutral' },
+    { id: 'cancelled', label: 'ملغاة', badge: 'badge-danger' }
+  ];
+
+  RE.PIPELINE_STAGES = [
+    { id: 'new', label: 'طلب جديد', color: '#2563eb' },
+    { id: 'offers_sent', label: 'إرسال عروض', color: '#7c3aed' },
+    { id: 'viewing', label: 'معاينة ميدانية', color: '#d97706' },
+    { id: 'negotiating', label: 'تفاوض / سوم', color: '#ea580c' },
+    { id: 'contracted', label: 'إبرام العقد', color: '#15803d' }
+  ];
+
   RE.PERMISSIONS_LIST = [
     { id: 'dashboard.view', label: 'عرض الرئيسية' },
-    { id: 'properties.view', label: 'عرض العقارات' },
-    { id: 'properties.create', label: 'إضافة وتعديل العقارات' },
+    { id: 'properties.view', label: 'عرض العقارات والخريطة' },
+    { id: 'properties.create', label: 'إضافة وتعديل واستيراد العقارات' },
     { id: 'properties.delete', label: 'حذف العقارات' },
-    { id: 'requests.view', label: 'عرض طلبات العملاء' },
-    { id: 'requests.create', label: 'إضافة وتعديل الطلبات' },
+    { id: 'owners.view', label: 'الاطلاع على سجل الملاك السري' },
+    { id: 'owners.manage', label: 'إضافة وتعديل وحذف الملاك' },
+    { id: 'requests.view', label: 'عرض الطلبات ومسار الصفقات والمعاينات' },
+    { id: 'requests.create', label: 'إدارة الطلبات وجدولة المعاينات' },
     { id: 'matching.view', label: 'استخدام المطابقة الذكية' },
     { id: 'contracts.view', label: 'عرض العقود والعمولات' },
-    { id: 'contracts.manage', label: 'إبرام وتعديل العقود والعمولات' },
+    { id: 'contracts.manage', label: 'إبرام وتعديل العقود وسندات العمولات' },
     { id: 'contracts.delete', label: 'حذف العقود' },
-    { id: 'partners.manage', label: 'إدارة المكاتب والمشاركة' },
+    { id: 'partners.manage', label: 'إدارة المكاتب والبث التسويقي' },
     { id: 'reports.view', label: 'عرض التقارير والإحصائيات' },
     { id: 'notifications.view', label: 'إدارة الإشعارات' },
     { id: 'users.manage', label: 'إدارة المستخدمين والصلاحيات' },
     { id: 'property_types.manage', label: 'إدارة أنواع العقارات وموقع العقار' },
-    { id: 'settings.manage', label: 'تعديل الإعدادات والهوية' }
+    { id: 'settings.manage', label: 'تعديل الإعدادات والهوية والتكاملات' }
   ];
 
   RE.ROLE_TEMPLATES = {
@@ -467,8 +486,8 @@
     sales_manager: {
       label: 'مدير المبيعات والعقارات',
       permissions: [
-        'dashboard.view', 'properties.view', 'properties.create', 'requests.view',
-        'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
+        'dashboard.view', 'properties.view', 'properties.create', 'owners.view', 'owners.manage',
+        'requests.view', 'requests.create', 'matching.view', 'contracts.view', 'contracts.manage',
         'partners.manage', 'reports.view', 'notifications.view'
       ]
     },
@@ -531,12 +550,17 @@
   RE.NAV_ITEMS = [
     { id: 'dashboard', label: 'الرئيسية', section: 'أساسي', permission: 'dashboard.view', icon: 'home' },
     { id: 'properties', label: 'العقارات', section: 'إدارة المخزون', permission: 'properties.view', icon: 'building' },
+    { id: 'map-view', label: 'خريطة العقارات', section: 'إدارة المخزون', permission: 'properties.view', icon: 'map' },
     { id: 'property-form', label: 'إضافة عقار', section: 'إدارة المخزون', permission: 'properties.create', icon: 'plus-square' },
+    { id: 'owners', label: 'سجل الملاك', section: 'إدارة المخزون', permission: 'owners.view', icon: 'key' },
     { id: 'requests', label: 'طلبات العملاء', section: 'العملاء والذكاء', permission: 'requests.view', icon: 'users' },
+    { id: 'pipeline', label: 'مسار الصفقات', section: 'العملاء والذكاء', permission: 'requests.view', icon: 'kanban' },
+    { id: 'viewings', label: 'جدول المعاينات', section: 'العملاء والذكاء', permission: 'requests.view', icon: 'calendar' },
     { id: 'request-form', label: 'إضافة طلب', section: 'العملاء والذكاء', permission: 'requests.create', icon: 'file-plus' },
     { id: 'matching', label: 'المطابقة الذكية', section: 'العملاء والذكاء', permission: 'matching.view', icon: 'sparkles' },
     { id: 'contracts', label: 'العقود والعمولات', section: 'الصفقات والمالية', permission: 'contracts.view', icon: 'contract' },
     { id: 'partners', label: 'المكاتب المتعاونة', section: 'التعاون والتقارير', permission: 'partners.manage', icon: 'handshake' },
+    { id: 'campaigns', label: 'البث والتسويق', section: 'التعاون والتقارير', permission: 'partners.manage', icon: 'megaphone' },
     { id: 'reports', label: 'التقارير والإحصائيات', section: 'التعاون والتقارير', permission: 'reports.view', icon: 'chart' },
     { id: 'notifications', label: 'الإشعارات', section: 'التعاون والتقارير', permission: 'notifications.view', icon: 'bell', badgeKey: 'unreadNotifications' },
     { id: 'users', label: 'إدارة المستخدمين', section: 'النظام', permission: 'users.manage', icon: 'shield' },
@@ -546,11 +570,11 @@
   // Future Expansion Blueprint Registry (Ready to attach modules without rebuilding DB or UI)
   RE.FUTURE_MODULES = [
     { id: 'paci_gis', title: 'الرقم الآلي PACI وتحديد الإحداثيات الذكي', desc: 'التحقق من الرقم الآلي (8 أرقام) وجلب إحداثيات مناطق الكويت تلقائياً', status: 'مفعّل ✓' },
-    { id: 'whatsapp_business', title: 'ربط WhatsApp Business API', desc: 'إرسال العروض والقوالب عبر Meta Cloud API أو روابط wa.me التلقائية', status: 'مفعّل ✓' },
+    { id: 'whatsapp_business', title: 'ربط WhatsApp Business API والبث الجماعي', desc: 'إرسال العروض والحملات عبر Meta Cloud API أو روابط wa.me التلقائية', status: 'مفعّل ✓' },
     { id: 'gemini_ai', title: 'مساعد Gemini AI للبحث والتوصيات', desc: 'تحليل طلبات العملاء وتوليد الوصف التسويقي عبر بوابة الخادم الآمنة', status: 'مفعّل ✓' },
-    { id: 'google_maps', title: 'تكامل Google Maps و Kuwait Finder', desc: 'تحويل العنوان لإحداثيات وروابط خرائط دقيقة تلقائياً', status: 'مفعّل ✓' },
-    { id: 'contracts', title: 'إدارة العقود والسماسرة والمبيعات والإيجارات', desc: 'سجلات العقود والعمولات والتوزيع والمزامنة السحابية', status: 'مفعّل ✓' },
-    { id: 'mobile_app', title: 'تطبيق الجوال والربط الخارجي (Webhook)', desc: 'إرسال أحداث المنصة وتصدير JSON عبر بوابة موقّعة', status: 'جاهز للربط' },
-    { id: 'marketing_sync', title: 'أنظمة التسويق العقاري والرسائل الجماعية', desc: 'تصدير XML/JSON للبوابات العقارية وحملات البث', status: 'مهيأ هيكلياً' }
+    { id: 'google_maps', title: 'خريطة الكويت التفاعلية و Google Maps', desc: 'عرض العقارات على خريطة تفاعلية وجلب الإحداثيات والروابط تلقائياً', status: 'مفعّل ✓' },
+    { id: 'contracts', title: 'إدارة العقود والعمولات وسندات القبض', desc: 'سجلات العقود والدفعات وسندات القبض وكشف المحاسب الشهري', status: 'مفعّل ✓' },
+    { id: 'crm_suite', title: 'سجل الملاك وجدول المعاينات ومسار الصفقات', desc: 'إدارة سرية للملاك، جدولة المعاينات، ولوحة Kanban لمراحل الصفقات', status: 'مفعّل ✓' },
+    { id: 'mobile_app', title: 'تطبيق الجوال والربط الخارجي (Webhook)', desc: 'إرسال أحداث المنصة وتصدير JSON عبر بوابة موقّعة', status: 'جاهز للربط' }
   ];
 })(window);

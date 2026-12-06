@@ -100,6 +100,9 @@
                 <button id="copy-offer-btn" class="btn btn-outline btn-sm" ${!selectedPropIds.size ? 'disabled' : ''}>
                   نسخ نص العرض
                 </button>
+                <button id="compare-selected-btn" class="btn btn-accent btn-sm" ${selectedPropIds.size < 2 || selectedPropIds.size > 4 ? 'disabled' : ''} title="حدد من 2 إلى 4 عقارات">
+                  ${icon('compare')} مقارنة المحدد PDF
+                </button>
               </div>
             </div>
           </div>
@@ -157,6 +160,12 @@
           } else if (isCloud) {
             toast('جاري إرسال العرض عبر WhatsApp Business API...', 'info');
           }
+        };
+
+        container.querySelector('#compare-selected-btn').onclick = () => {
+          const ids = Array.from(selectedPropIds);
+          if (ids.length < 2 || ids.length > 4) return toast('حدد من 2 إلى 4 عقارات للمقارنة', 'warning');
+          RE.pdfCompare.openComparisonModal(ids, { clientName: req.clientName || '', title: `مقارنة عروض مختارة — ${req.clientName || ''}`.trim() });
         };
 
         container.querySelector('#copy-offer-btn').onclick = async () => {
@@ -238,6 +247,8 @@
                   sendBtn.disabled = !selectedPropIds.size;
                 }
                 if (copyBtn) copyBtn.disabled = !selectedPropIds.size;
+                const cmpBtn = container.querySelector('#compare-selected-btn');
+                if (cmpBtn) cmpBtn.disabled = selectedPropIds.size < 2 || selectedPropIds.size > 4;
                 container.querySelectorAll(`.match-select-cb[data-id="${pid}"]`).forEach((cb) => {
                   cb.checked = activeSel;
                 });

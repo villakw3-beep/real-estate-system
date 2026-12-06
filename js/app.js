@@ -332,6 +332,7 @@
     RE.notifications.initListeners();
     if (RE.auth.isAuthenticated()) {
       RE.notifications.checkExpiringListings();
+      RE.notifications.checkUpcomingViewings?.();
       RE.adapters?.refreshStatus?.().catch(() => {});
     }
 
@@ -343,7 +344,7 @@
     RE.bus.on('sync:status', updateSyncPill);
     RE.bus.on('cloud:remote_change', () => {
       updateNotificationUI();
-      const livePages = new Set(['dashboard', 'properties', 'requests', 'matching', 'contracts', 'partners', 'reports', 'notifications', 'users']);
+      const livePages = new Set(['dashboard', 'properties', 'requests', 'matching', 'contracts', 'partners', 'reports', 'notifications', 'users', 'viewings', 'pipeline', 'owners', 'map-view', 'campaigns']);
       const modalOpen = !document.getElementById('modal-root')?.classList.contains('hidden');
       const activeEl = document.activeElement;
       const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
@@ -376,6 +377,7 @@
         applySettingsToDOM();
         updateNotificationUI();
         RE.notifications.checkExpiringListings();
+        RE.notifications.checkUpcomingViewings?.();
         RE.adapters?.refreshStatus?.(true).catch(() => {});
       }
     });

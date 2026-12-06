@@ -137,6 +137,9 @@
       let bidsHistory = editProp?.bidsHistory ? clone(editProp.bidsHistory) : [];
       let hasBid = editProp?.hasBid !== undefined ? Boolean(editProp.hasBid) : bidsHistory.length > 0;
       let status = editProp?.status || 'available';
+      // Confidential owner link (only visible/editable for owners.view holders; preserved otherwise)
+      let ownerId = editProp?.ownerId || '';
+      const canSeeOwners = RE.auth.can('owners.view') || RE.auth.can('owners.manage');
       let saleInfo = editProp?.saleInfo
         ? clone(editProp.saleInfo)
         : { saleDate: '', actualSalePrice: '', infoSource: '' };
@@ -213,6 +216,7 @@
           hasBid,
           bidsHistory: clone(bidsHistory),
           status,
+          ownerId,
           saleInfo: status === 'sold' ? clone(saleInfo) : null
         };
       }
@@ -523,6 +527,17 @@
               <label>ملاحظات مصدر العقار <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(اختياري)</span></label>
               <textarea id="src-notes" class="textarea" style="min-height:64px;" placeholder="المكاتب المشاركة، المسوقون الآخرون، الاتفاقات الخاصة، أي تفاصيل إضافية...">${esc(sourceState.notes || '')}</textarea>
             </div>
+
+            ${canSeeOwners ? `
+              <div class="field col-12" style="background:var(--bg-surface-2);border:1px dashed var(--border-color);border-radius:10px;padding:10px 12px;">
+                <label>🔑 المالك المرتبط <span style="font-weight:600;color:var(--text-muted);font-size:12px;">(سري — يظهر فقط للمصرح لهم بسجل الملاك)</span></label>
+                <select id="src-owner" class="select">
+                  <option value="">— بدون ربط بمالك —</option>
+                  ${(RE.storage.getState().owners || []).map((o) => `<option value="${esc(o.id)}" ${ownerId === o.id ? 'selected' : ''}>${esc(o.name)}${o.phone ? ` — ${esc(o.phone)}` : ''}</option>`).join('')}
+                </select>
+                ${!(RE.storage.getState().owners || []).length ? '<span class="field-hint">لا يوجد ملاك مسجلون بعد — أضفهم من صفحة «سجل الملاك».</span>' : ''}
+              </div>
+            ` : ''}
           </div>
 
           <div class="pf-entry-meta">
@@ -531,6 +546,14 @@
             <span><strong>تاريخ الإدخال:</strong> ${formatDate(entryDateIso)}</span>
           </div>
         `;
+
+        const ownerSel = host.querySelector('#src-owner');
+        if (ownerSel) {
+          ownerSel.onchange = () => {
+            ownerId = ownerSel.value;
+            markDirty();
+          };
+        }
 
         host.querySelectorAll('[data-src-type]').forEach((btn) => {
           btn.onclick = () => {

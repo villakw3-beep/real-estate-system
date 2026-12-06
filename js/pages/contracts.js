@@ -454,6 +454,128 @@
     }
   }
 
+  /* ---------------- Commission installments / vouchers helpers ---------------- */
+  const PAYMENT_METHODS = ['تحويل بنكي', 'شيك', 'نقداً', 'كي نت / رابط دفع', 'أخرى'];
+
+  function round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
+  function sumPayments(list) {
+    return round2((Array.isArray(list) ? list : []).reduce((s, p) => s + (Number(p.amount) || 0), 0));
+  }
+
+  // Sync collectedAmount/remaining/collectionStatus from the installments ledger
+  function applyPaymentsToContract(c) {
+    if (!c || !Array.isArray(c.payments) || !c.payments.length) return c;
+    const gross = Number(c.grossCommission || 0);
+    const collected = Math.min(gross > 0 ? gross : Infinity, sumPayments(c.payments));
+    c.collectedAmount = round2(collected);
+    c.remainingAmount = Math.max(0, round2(gross - c.collectedAmount));
+    c.collectionStatus = c.collectedAmount <= 0 ? 'pending' : (c.remainingAmount <= 0 ? 'collected' : 'partial');
+    return c;
+  }
+
+  function nextVoucherNo(state, prefix) {
+    const year = new Date().getFullYear();
+    let maxN = 0;
+    (state.contracts || []).forEach((c) => {
+      [...(c.payments || []), ...(c.payouts || [])].forEach((p) => {
+        const m = String(p.receiptNo || '').match(new RegExp(`^${prefix}-${year}-(\\d+)$`));
+        if (m) maxN = Math.max(maxN, Number(m[1]));
+      });
+    });
+    return `${prefix}-${year}-${String(maxN + 1).padStart(4, '0')}`;
+  }
+
+  function csvCell(v) {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function buildMonthlyCommissionCsv(contracts, monthKey) {
+    // monthKey = 'YYYY-MM'; includes contracts dated in month + installments/payouts dated in month
+    const header = ['نوع القيد', 'التاريخ', 'رقم العقد', 'رقم السند', 'العقار', 'نوع الصفقة', 'الطرف / المستفيد', 'قيمة الصفقة', 'إجمالي العمولة', 'حصة الشريك', 'حصة المسوق', 'صافي المكتب', 'المبلغ', 'طريقة الدفع', 'ملاحظات'];
+    const rows = [];
+    const inMonth = (d) => String(d || '').slice(0, 7) === monthKey;
+    contracts.filter((c) => c.status !== 'draft' && c.status !== 'cancelled').forEach((c) => {
+      const deal = c.dealType === 'rent' ? 'إيجار' : 'بيع';
+      if (inMonth(c.contractDate)) {
+        rows.push(['عقد معتمد', String(c.contractDate).slice(0, 10), c.code, '', c.propertyTitle, deal, `${c.firstPartyName || ''} / ${c.secondPartyName || ''}`, c.dealAmount, c.grossCommission, c.partnerShare, c.marketerShare, c.officeNetShare, '', '', c.notes || '']);
+      }
+      (c.payments || []).filter((p) => inMonth(p.date)).forEach((p) => {
+        rows.push(['سند قبض عمولة', p.date, c.code, p.receiptNo, c.propertyTitle, deal, p.payerName || (c.commissionPayer === 'seller' ? c.firstPartyName : c.secondPartyName) || '', '', '', '', '', '', p.amount, p.method, p.note || '']);
+      });
+      (c.payouts || []).filter((p) => inMonth(p.date)).forEach((p) => {
+        rows.push(['سند صرف عمولة', p.date, c.code, p.receiptNo, c.propertyTitle, deal, p.payeeName || '', '', '', '', '', '', -Math.abs(Number(p.amount) || 0), p.method, p.note || '']);
+      });
+    });
+    rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+    const totalIn = rows.filter((r) => r[0] === 'سند قبض عمولة').reduce((s, r) => s + Number(r[12] || 0), 0);
+    const totalOut = rows.filter((r) => r[0] === 'سند صرف عمولة').reduce((s, r) => s + Number(r[12] || 0), 0);
+    rows.push([]);
+    rows.push(['إجمالي المقبوضات', '', '', '', '', '', '', '', '', '', '', '', round2(totalIn)]);
+    rows.push(['إجمالي المصروفات', '', '', '', '', '', '', '', '', '', '', '', round2(totalOut)]);
+    rows.push(['صافي حركة الشهر', '', '', '', '', '', '', '', '', '', '', '', round2(totalIn + totalOut)]);
+    return '\uFEFF' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  }
+
+  function buildVoucherHtml(c, entry, kind, settings) {
+    const { esc, formatPrice } = RE.ui;
+    const isReceipt = kind === 'receipt';
+    const title = isReceipt ? 'سند قبض عمولة' : 'سند صرف عمولة';
+    const partyLabel = isReceipt ? 'استلمنا من السيد / السادة' : 'صرفنا إلى السيد / السادة';
+    const party = isReceipt
+      ? (entry.payerName || (c.commissionPayer === 'seller' ? c.firstPartyName : c.commissionPayer === 'buyer' ? c.secondPartyName : `${c.firstPartyName || ''} / ${c.secondPartyName || ''}`))
+      : entry.payeeName;
+    const header = RE.printSheet.brandHeaderHtml(settings, title, `رقم السند: <span dir="ltr">${esc(entry.receiptNo || '')}</span>`);
+    const row = (label, val) => `<div class="vc-row"><div class="vc-label">${label}</div><div class="vc-val">${val}</div></div>`;
+    const gross = Number(c.grossCommission || 0);
+    const paidSoFar = sumPayments(c.payments);
+    return `
+      <div class="ps-sheet">
+        ${header}
+        <div class="vc-amount-box">
+          <div>المبلغ</div>
+          <div class="vc-amount">${esc(formatPrice(entry.amount))}</div>
+        </div>
+        <div class="vc-body">
+          ${row('التاريخ', esc(entry.date || ''))}
+          ${row(partyLabel, `<strong>${esc(party || '—')}</strong>`)}
+          ${row('مبلغ وقدره (كتابةً)', '<span class="vc-line"></span>')}
+          ${row('وذلك عن', esc(`${isReceipt ? 'عمولة' : 'حصة عمولة'} ${c.dealType === 'rent' ? 'تأجير' : 'بيع'} — ${c.propertyTitle || ''} (عقد ${c.code || ''})`))}
+          ${row('طريقة الدفع', esc(entry.method || '—') + (entry.reference ? ` — مرجع: <span dir="ltr">${esc(entry.reference)}</span>` : ''))}
+          ${entry.note ? row('ملاحظات', esc(entry.note)) : ''}
+          ${isReceipt ? row('موقف العمولة', `الإجمالي ${esc(formatPrice(gross))} • المحصّل ${esc(formatPrice(paidSoFar))} • المتبقي ${esc(formatPrice(Math.max(0, gross - paidSoFar)))}`) : ''}
+        </div>
+        <div class="vc-signs">
+          <div><div class="vc-sign-line"></div>${isReceipt ? 'المستلم (عن الشركة)' : 'المستلم'}</div>
+          <div><div class="vc-sign-line"></div>المحاسب</div>
+          <div><div class="vc-sign-line"></div>المدير / الختم</div>
+        </div>
+        <div class="ps-footer"><span>${esc(settings.companyName || '')}</span><span>حُرر إلكترونياً من نظام إدارة العقارات</span></div>
+      </div>`;
+  }
+
+  function voucherCss(settings) {
+    const primary = settings?.primaryColor || '#162d4c';
+    return `
+      ${RE.printSheet.brandCss(settings)}
+      .ps-sheet { min-height: auto !important; }
+      .vc-amount-box { align-self:flex-start; display:flex; gap:12px; align-items:center; border:2px solid ${primary}; border-radius:10px; padding:6px 16px; font-weight:800; font-size:13px; margin-top:10px; }
+      .vc-amount { font-size:19px; color:${primary}; }
+      .vc-body { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+      .vc-row { display:flex; gap:10px; padding:9px 4px; border-bottom:1px dashed #d6d3c7; font-size:13px; }
+      .vc-label { width:170px; flex-shrink:0; color:#4b5563; font-weight:800; }
+      .vc-val { flex:1; }
+      .vc-line { display:inline-block; width:100%; border-bottom:1px dotted #9ca3af; height:16px; }
+      .vc-signs { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; margin:40px 0 24px; text-align:center; font-size:12px; font-weight:700; color:#374151; }
+      .vc-sign-line { border-bottom:1.5px solid #374151; height:40px; margin-bottom:6px; }
+    `;
+  }
+
+  RE.contractsLedger = { sumPayments, applyPaymentsToContract, buildMonthlyCommissionCsv, nextVoucherNo };
+
   RE.pages.contracts = {
     title: 'العقود والعمولات',
     subtitle: 'توثيق صفقات البيع والإيجار، احتساب العمولات الكويتية وتوزيع الحصص والتحصيل',
@@ -615,6 +737,227 @@
         };
       }
 
+      function openVoucherModal(contractId, entry, kind) {
+        const c = (state.contracts || []).find((x) => x.id === contractId);
+        if (!c || !entry) return;
+        const settings = state.settings || RE.DEFAULT_SETTINGS || {};
+        const html = buildVoucherHtml(c, entry, kind, settings);
+        const css = voucherCss(settings);
+        const fileName = `${kind === 'receipt' ? 'سند قبض' : 'سند صرف'} ${entry.receiptNo || ''} ${c.code || ''}`;
+        const modal = openModal({
+          title: `${kind === 'receipt' ? '🧾 سند قبض عمولة' : '📤 سند صرف عمولة'} — <span class="code-chip">${esc(entry.receiptNo || '')}</span>`,
+          size: 'modal-lg',
+          bodyHtml: `<div style="overflow:auto;background:#e9e7e1;border-radius:10px;padding:10px;max-height:64vh;"><style>${css}</style>${html}</div>`,
+          footerHtml: `
+            <button type="button" id="vc-dl" class="btn btn-primary">⬇️ تنزيل PDF</button>
+            <button type="button" id="vc-print" class="btn btn-accent">${icon('printer')} طباعة</button>
+            <button type="button" id="vc-back" class="btn btn-outline">رجوع للدفعات</button>
+          `
+        });
+        modal.querySelector('#vc-print').onclick = () => RE.printSheet.print(html, { fileName, orientation: 'portrait', css });
+        const dl = modal.querySelector('#vc-dl');
+        dl.onclick = () => RE.printSheet.download(html, { fileName, orientation: 'portrait', css, btnEl: dl });
+        modal.querySelector('#vc-back').onclick = () => openPaymentsModal(contractId);
+      }
+
+      function openPaymentsModal(contractId) {
+        const c = (state.contracts || []).find((x) => x.id === contractId);
+        if (!c) return toast('العقد غير موجود', 'danger');
+        c.payments = Array.isArray(c.payments) ? c.payments : [];
+        c.payouts = Array.isArray(c.payouts) ? c.payouts : [];
+        const gross = Number(c.grossCommission || 0);
+        const paid = sumPayments(c.payments);
+        const remaining = Math.max(0, round2(gross - paid));
+        const today = new Date().toISOString().slice(0, 10);
+        const payeeOptions = [];
+        if (Number(c.partnerShare) > 0) payeeOptions.push({ id: 'partner', name: c.partnerName || 'الشريك / الوسيط', due: Number(c.partnerShare) });
+        if (Number(c.marketerShare) > 0) payeeOptions.push({ id: 'marketer', name: c.marketerName || 'المسوق', due: Number(c.marketerShare) });
+        const paidOut = (role) => sumPayments(c.payouts.filter((p) => p.role === role));
+
+        const modal = openModal({
+          title: `💰 دفعات العمولة وسندات القبض والصرف — <span class="code-chip">${esc(c.code || '')}</span>`,
+          size: 'modal-lg',
+          bodyHtml: `
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="grid grid-3">
+                <div class="kpi-card"><div><div class="kpi-label">إجمالي العمولة</div><div class="kpi-value" style="font-size:18px;">${esc(formatPrice(gross))}</div></div></div>
+                <div class="kpi-card success"><div><div class="kpi-label">المحصّل (${c.payments.length} دفعة)</div><div class="kpi-value" style="font-size:18px;">${esc(formatPrice(paid))}</div></div></div>
+                <div class="kpi-card accent"><div><div class="kpi-label">المتبقي</div><div class="kpi-value" style="font-size:18px;">${esc(formatPrice(remaining))}</div></div></div>
+              </div>
+
+              ${canManage ? `
+                <div class="card"><div class="card-body">
+                  <div style="font-weight:800;margin-bottom:8px;">+ تسجيل دفعة مقبوضة (سند قبض)</div>
+                  <div class="form-grid">
+                    <div class="field col-3"><label>المبلغ</label><input id="pay-amount" type="number" min="0" step="any" class="input" dir="ltr" value="${remaining || ''}" /></div>
+                    <div class="field col-3"><label>تاريخ القبض</label><input id="pay-date" type="date" class="input" value="${today}" /></div>
+                    <div class="field col-3"><label>طريقة الدفع</label><select id="pay-method" class="select">${PAYMENT_METHODS.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>
+                    <div class="field col-3"><label>رقم الشيك / التحويل</label><input id="pay-ref" class="input" dir="ltr" /></div>
+                    <div class="field col-4"><label>اسم الدافع</label><input id="pay-payer" class="input" value="${esc(c.commissionPayer === 'seller' ? (c.firstPartyName || '') : (c.secondPartyName || ''))}" /></div>
+                    <div class="field col-4"><label>تاريخ الاستحقاق (للدفعة التالية)</label><input id="pay-due" type="date" class="input" /></div>
+                    <div class="field col-4"><label>ملاحظة</label><input id="pay-note" class="input" /></div>
+                  </div>
+                  <button type="button" id="pay-add" class="btn btn-primary btn-sm" style="margin-top:8px;">حفظ الدفعة وإصدار سند قبض</button>
+                </div></div>
+              ` : ''}
+
+              <div>
+                <div style="font-weight:800;margin-bottom:6px;">سجل الدفعات المقبوضة</div>
+                ${c.payments.length ? `
+                  <div class="table-wrap"><table class="table" style="font-size:12.5px;">
+                    <thead><tr><th>رقم السند</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>الدافع</th><th>الاستحقاق التالي</th><th></th></tr></thead>
+                    <tbody>${c.payments.map((p) => `
+                      <tr>
+                        <td><span class="code-chip">${esc(p.receiptNo)}</span></td>
+                        <td>${esc(p.date)}</td>
+                        <td><strong style="color:#15803d;">${esc(formatPrice(p.amount))}</strong></td>
+                        <td>${esc(p.method || '')}${p.reference ? `<div style="font-size:11px;color:var(--text-muted);" dir="ltr">${esc(p.reference)}</div>` : ''}</td>
+                        <td>${esc(p.payerName || '—')}</td>
+                        <td>${esc(p.dueDate || '—')}</td>
+                        <td style="white-space:nowrap;">
+                          <button type="button" class="btn btn-outline btn-sm" data-pay-print="${esc(p.id)}">${icon('printer')} سند</button>
+                          ${canManage ? `<button type="button" class="btn btn-danger btn-sm" data-pay-del="${esc(p.id)}">${icon('trash')}</button>` : ''}
+                        </td>
+                      </tr>`).join('')}
+                    </tbody>
+                  </table></div>
+                ` : '<div style="font-size:13px;color:var(--text-muted);">لم تُسجل أي دفعات بعد.</div>'}
+              </div>
+
+              ${payeeOptions.length ? `
+                <div>
+                  <div style="font-weight:800;margin-bottom:6px;">صرف حصص العمولة (سند صرف)</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${payeeOptions.map((po) => {
+                      const out = paidOut(po.id);
+                      const left = Math.max(0, round2(po.due - out));
+                      return `
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;">
+                          <div style="font-size:13px;"><strong>${esc(po.name)}</strong> (${po.id === 'partner' ? 'شريك/وسيط' : 'مسوق'}) — المستحق ${esc(formatPrice(po.due))} • المصروف ${esc(formatPrice(out))} • المتبقي <strong>${esc(formatPrice(left))}</strong></div>
+                          ${canManage && left > 0 ? `<button type="button" class="btn btn-accent btn-sm" data-payout="${po.id}" data-payout-amt="${left}" data-payout-name="${esc(po.name)}">إصدار سند صرف ${esc(formatPrice(left))}</button>` : ''}
+                        </div>`;
+                    }).join('')}
+                    ${c.payouts.length ? `
+                      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                        ${c.payouts.map((p) => `<button type="button" class="btn btn-outline btn-sm" data-payout-print="${esc(p.id)}">📤 ${esc(p.receiptNo)} — ${esc(p.payeeName)} (${esc(formatPrice(p.amount))})</button>`).join('')}
+                      </div>` : ''}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `,
+          footerHtml: `<button type="button" id="pay-close" class="btn btn-outline">إغلاق</button>`
+        });
+
+        const commitAndReopen = (msg) => {
+          applyPaymentsToContract(c);
+          if (!c.payments.length) {
+            c.collectedAmount = 0;
+            c.remainingAmount = gross;
+            c.collectionStatus = 'pending';
+          }
+          c.updatedAt = new Date().toISOString();
+          RE.storage.commit();
+          RE.bus.emit('contract:updated', c);
+          if (msg) toast(msg, 'success');
+          paint();
+        };
+
+        modal.querySelector('#pay-close').onclick = closeModal;
+        const addBtn = modal.querySelector('#pay-add');
+        if (addBtn) {
+          addBtn.onclick = () => {
+            const amount = round2(modal.querySelector('#pay-amount').value);
+            if (!(amount > 0)) return toast('أدخل مبلغ الدفعة', 'warning');
+            if (gross > 0 && amount > remaining + 0.001 && !global.confirm('المبلغ أكبر من المتبقي من العمولة. متابعة؟')) return;
+            const entry = {
+              id: RE.storage.uid('pay'),
+              receiptNo: nextVoucherNo(state, 'RC'),
+              amount,
+              date: modal.querySelector('#pay-date').value || today,
+              dueDate: modal.querySelector('#pay-due').value || '',
+              method: modal.querySelector('#pay-method').value,
+              reference: modal.querySelector('#pay-ref').value.trim(),
+              payerName: modal.querySelector('#pay-payer').value.trim(),
+              note: modal.querySelector('#pay-note').value.trim(),
+              by: RE.auth.getActiveUser()?.name || '',
+              createdAt: new Date().toISOString()
+            };
+            c.payments.push(entry);
+            if (entry.dueDate) c.nextPaymentDue = entry.dueDate;
+            commitAndReopen(`تم تسجيل الدفعة وإصدار سند القبض ${entry.receiptNo}`);
+            openVoucherModal(c.id, entry, 'receipt');
+          };
+        }
+        modal.querySelectorAll('[data-pay-print]').forEach((b) => {
+          b.onclick = () => openVoucherModal(c.id, c.payments.find((p) => p.id === b.dataset.payPrint), 'receipt');
+        });
+        modal.querySelectorAll('[data-pay-del]').forEach((b) => {
+          b.onclick = () => {
+            const p = c.payments.find((x) => x.id === b.dataset.payDel);
+            if (!p || !global.confirm(`حذف الدفعة ${p.receiptNo}؟`)) return;
+            c.payments = c.payments.filter((x) => x.id !== p.id);
+            commitAndReopen('تم حذف الدفعة وتحديث موقف التحصيل');
+            openPaymentsModal(c.id);
+          };
+        });
+        modal.querySelectorAll('[data-payout]').forEach((b) => {
+          b.onclick = () => {
+            const input = global.prompt(`مبلغ سند الصرف لـ ${b.dataset.payoutName}:`, b.dataset.payoutAmt);
+            if (input === null) return;
+            const amount = round2(input);
+            if (!(amount > 0)) return toast('مبلغ غير صالح', 'warning');
+            const entry = {
+              id: RE.storage.uid('pout'),
+              receiptNo: nextVoucherNo(state, 'PV'),
+              role: b.dataset.payout,
+              payeeName: b.dataset.payoutName,
+              amount,
+              date: today,
+              method: 'تحويل بنكي',
+              note: '',
+              by: RE.auth.getActiveUser()?.name || '',
+              createdAt: new Date().toISOString()
+            };
+            c.payouts.push(entry);
+            commitAndReopen(`تم إصدار سند الصرف ${entry.receiptNo}`);
+            openVoucherModal(c.id, entry, 'payout');
+          };
+        });
+        modal.querySelectorAll('[data-payout-print]').forEach((b) => {
+          b.onclick = () => openVoucherModal(c.id, c.payouts.find((p) => p.id === b.dataset.payoutPrint), 'payout');
+        });
+      }
+
+      function openMonthlyExportModal() {
+        const now = new Date();
+        const defMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const modal = openModal({
+          title: '📊 كشف العمولات الشهري للمحاسب (CSV)',
+          size: 'modal-sm',
+          bodyHtml: `
+            <div class="form-grid">
+              <div class="field col-12"><label>الشهر</label><input id="mx-month" type="month" class="input" value="${defMonth}" /></div>
+              <div class="col-12" style="font-size:12.5px;color:var(--text-secondary);line-height:1.7;">يتضمن الكشف: العقود المعتمدة في الشهر، سندات القبض والصرف المؤرخة فيه، والإجماليات. يُفتح مباشرة في Excel بترميز عربي سليم.</div>
+            </div>`,
+          footerHtml: `<button type="button" id="mx-dl" class="btn btn-primary">⬇️ تنزيل الكشف</button><button type="button" id="mx-cancel" class="btn btn-outline">إلغاء</button>`
+        });
+        modal.querySelector('#mx-cancel').onclick = closeModal;
+        modal.querySelector('#mx-dl').onclick = () => {
+          const month = modal.querySelector('#mx-month').value || defMonth;
+          const csv = buildMonthlyCommissionCsv(state.contracts || [], month);
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `كشف-العمولات-${month}.csv`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          closeModal();
+          toast(`تم تنزيل كشف شهر ${month}`, 'success');
+        };
+      }
+
       function openContractDetailModal(contractId) {
         const c = (state.contracts || []).find((x) => x.id === contractId);
         if (!c) return toast('العقد غير موجود', 'danger');
@@ -722,7 +1065,8 @@
           `,
           footerHtml: `
             <button type="button" class="btn btn-accent" id="cnt-det-print">${icon('printer')} معاينة وطباعة / PDF</button>
-            ${canManage && c.status !== 'cancelled' && c.status !== 'draft' ? `<button type="button" class="btn btn-primary" id="cnt-det-col">تحديث التحصيل</button>` : ''}
+            ${c.status !== 'cancelled' && c.status !== 'draft' ? `<button type="button" class="btn btn-primary" id="cnt-det-pay">💰 الدفعات والسندات (${(c.payments || []).length})</button>` : ''}
+            ${canManage && c.status !== 'cancelled' && c.status !== 'draft' && !(c.payments || []).length ? `<button type="button" class="btn btn-outline" id="cnt-det-col">تحديث سريع للتحصيل</button>` : ''}
             ${canManage ? `<button type="button" class="btn btn-outline" id="cnt-det-edit">${icon('edit')} تعديل العقد</button>` : ''}
             <button type="button" class="btn btn-ghost" id="cnt-det-close">إغلاق</button>
           `
@@ -736,6 +1080,8 @@
           };
         }
         modal.querySelector('#cnt-det-print').onclick = () => openContractPrintModal(c.id);
+        const payBtn = modal.querySelector('#cnt-det-pay');
+        if (payBtn) payBtn.onclick = () => openPaymentsModal(c.id);
         const colBtn = modal.querySelector('#cnt-det-col');
         if (colBtn) colBtn.onclick = () => openQuickCollectionModal(c.id);
         const editBtn = modal.querySelector('#cnt-det-edit');
@@ -770,7 +1116,7 @@
         };
       }
 
-      function openContractFormModal(editContract = null, prefillPropId = '') {
+      function openContractFormModal(editContract = null, prefillPropId = '', prefillRequestId = '') {
         const isEdit = Boolean(editContract);
         const nonDraftProps = (state.properties || []).filter((p) => !p.isDraft || (editContract && p.id === editContract.propertyId));
         const preProp = prefillPropId ? nonDraftProps.find((p) => p.id === prefillPropId) : null;
@@ -808,12 +1154,12 @@
           referenceNo: editContract?.referenceNo || '',
           propertyId: editContract?.propertyId || prefillPropId || '',
           propertyTitle: defaultPropTitle,
-          requestId: editContract?.requestId || '',
+          requestId: editContract?.requestId || prefillRequestId || '',
           firstPartyName: editContract?.firstPartyName || '',
           firstPartyPhone: editContract?.firstPartyPhone || '',
           firstPartyCivil: editContract?.firstPartyCivil || '',
-          secondPartyName: editContract?.secondPartyName || '',
-          secondPartyPhone: editContract?.secondPartyPhone || '',
+          secondPartyName: editContract?.secondPartyName || (prefillRequestId ? ((state.requests || []).find((r) => r.id === prefillRequestId)?.clientName || '') : ''),
+          secondPartyPhone: editContract?.secondPartyPhone || (prefillRequestId ? ((state.requests || []).find((r) => r.id === prefillRequestId)?.phone || '') : ''),
           secondPartyCivil: editContract?.secondPartyCivil || '',
           dealAmount: defaultDealAmount,
           commissionMode: editContract?.commissionMode || 'percent',
@@ -1357,6 +1703,8 @@
               updatedAt: nowIso
             };
 
+            applyPaymentsToContract(record);
+
             if (isEdit) {
               const idx = (state.contracts || []).findIndex((x) => x.id === record.id);
               if (idx >= 0) state.contracts[idx] = record;
@@ -1505,7 +1853,8 @@
                 ${staffUsers.map((u) => `<option value="${esc(u.id)}" ${filters.marketerId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
               </select>
             </div>
-            <div class="toolbar-actions">
+            <div class="toolbar-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="cnt-monthly-csv" class="btn btn-outline">📊 كشف العمولات الشهري (CSV للمحاسب)</button>
               ${canManage ? `<button id="cnt-add-btn" class="btn btn-primary">+ تسجيل عقد / صفقة جديدة</button>` : ''}
             </div>
           </div>
@@ -1575,7 +1924,7 @@
                             <div style="display:flex;gap:5px;flex-wrap:wrap;">
                               <button type="button" class="btn btn-outline btn-sm" data-cnt-view="${esc(c.id)}" title="عرض التفاصيل">${icon('eye')}</button>
                               <button type="button" class="btn btn-outline btn-sm" data-cnt-print="${esc(c.id)}" title="طباعة / PDF">${icon('printer')}</button>
-                              ${canManage && c.status !== 'cancelled' && c.status !== 'draft' ? `<button type="button" class="btn btn-outline btn-sm" data-cnt-col="${esc(c.id)}" title="تحديث التحصيل">💰</button>` : ''}
+                              ${canManage && c.status !== 'cancelled' && c.status !== 'draft' ? `<button type="button" class="btn btn-outline btn-sm" data-cnt-col="${esc(c.id)}" title="الدفعات وسندات القبض والصرف">💰</button>` : ''}
                               ${canManage ? `<button type="button" class="btn btn-outline btn-sm" data-cnt-edit="${esc(c.id)}" title="تعديل">${icon('edit')}</button>` : ''}
                               ${canDelete ? `<button type="button" class="btn btn-danger btn-sm" data-cnt-del="${esc(c.id)}" title="حذف">${icon('trash')}</button>` : ''}
                             </div>
@@ -1625,6 +1974,7 @@
 
         const addBtn = container.querySelector('#cnt-add-btn');
         if (addBtn) addBtn.onclick = () => openContractFormModal(null);
+        container.querySelector('#cnt-monthly-csv').onclick = openMonthlyExportModal;
         const emptyAddBtn = container.querySelector('#cnt-empty-add');
         if (emptyAddBtn) emptyAddBtn.onclick = () => openContractFormModal(null);
 
@@ -1635,7 +1985,7 @@
           b.onclick = () => openContractPrintModal(b.dataset.cntPrint);
         });
         container.querySelectorAll('[data-cnt-col]').forEach((b) => {
-          b.onclick = () => openQuickCollectionModal(b.dataset.cntCol);
+          b.onclick = () => openPaymentsModal(b.dataset.cntCol);
         });
         container.querySelectorAll('[data-cnt-edit]').forEach((b) => {
           b.onclick = () => {
@@ -1649,8 +1999,9 @@
 
         if (!consumedParam) {
           consumedParam = true;
-          if (params.createForPropertyId && canManage) {
-            setTimeout(() => openContractFormModal(null, params.createForPropertyId), 40);
+          const prefillPropId = params.createForPropertyId || params.newFromPropertyId || '';
+          if ((prefillPropId || params.requestId) && canManage) {
+            setTimeout(() => openContractFormModal(null, prefillPropId, params.requestId || ''), 40);
           } else if (params.focusId) {
             setTimeout(() => openContractDetailModal(params.focusId), 40);
           }

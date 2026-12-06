@@ -36,8 +36,10 @@
     'site_position_options',
     'partners',
     'external_brokers',
+    'owners',
     'properties',
     'customer_requests',
+    'viewings',
     'contracts',
     'share_links',
     'code_counters',
@@ -46,10 +48,12 @@
 
   const DELETE_ORDER = [
     'notifications',
+    'viewings',
     'contracts',
     'share_links',
     'customer_requests',
     'properties',
+    'owners',
     'external_brokers',
     'partners',
     'site_position_options',
@@ -233,6 +237,35 @@
         data: clean
       };
     }
+    if (table === 'owners') {
+      return {
+        id: clean.id,
+        name: String(clean.name || ''),
+        phone: String(clean.phone || ''),
+        whatsapp: String(clean.whatsapp || ''),
+        email: String(clean.email || ''),
+        civil_id: String(clean.civilId || ''),
+        notes: String(clean.notes || ''),
+        data: clean
+      };
+    }
+    if (table === 'viewings') {
+      const propIds = idSetFor(state.properties);
+      const reqIds = idSetFor(state.requests);
+      const userIds = idSetFor(state.users);
+      return {
+        id: clean.id,
+        property_id: sanitizeFk(clean.propertyId, propIds),
+        request_id: sanitizeFk(clean.requestId, reqIds),
+        marketer_id: sanitizeFk(clean.marketerId, userIds),
+        client_name: String(clean.clientName || ''),
+        client_phone: String(clean.clientPhone || ''),
+        viewing_date: String(clean.viewingDate || new Date().toISOString().slice(0, 10)).slice(0, 10),
+        viewing_time: String(clean.viewingTime || ''),
+        status: String(clean.status || 'scheduled'),
+        data: clean
+      };
+    }
     if (table === 'properties') {
       const typeIds = idSetFor(state.propertyTypes);
       const userIds = idSetFor(state.users);
@@ -397,6 +430,40 @@
         _updatedAt: row.updated_at || null
       };
     }
+    if (table === 'owners') {
+      return {
+        ...baseData,
+        id: row.id,
+        name: row.name || baseData.name || '',
+        phone: row.phone || baseData.phone || '',
+        whatsapp: row.whatsapp || baseData.whatsapp || '',
+        email: row.email || baseData.email || '',
+        civilId: row.civil_id || baseData.civilId || '',
+        notes: row.notes || baseData.notes || '',
+        createdAt: baseData.createdAt || row.created_at,
+        updatedAt: row.updated_at || baseData.updatedAt || row.created_at,
+        _version: row.version || 1,
+        _updatedAt: row.updated_at || null
+      };
+    }
+    if (table === 'viewings') {
+      return {
+        ...baseData,
+        id: row.id,
+        propertyId: row.property_id || baseData.propertyId || '',
+        requestId: row.request_id || baseData.requestId || '',
+        marketerId: row.marketer_id || baseData.marketerId || '',
+        clientName: row.client_name || baseData.clientName || '',
+        clientPhone: row.client_phone || baseData.clientPhone || '',
+        viewingDate: row.viewing_date || baseData.viewingDate || '',
+        viewingTime: row.viewing_time || baseData.viewingTime || '',
+        status: row.status || baseData.status || 'scheduled',
+        createdAt: baseData.createdAt || row.created_at,
+        updatedAt: row.updated_at || baseData.updatedAt || row.created_at,
+        _version: row.version || 1,
+        _updatedAt: row.updated_at || null
+      };
+    }
     if (table === 'properties') {
       return {
         ...baseData,
@@ -506,8 +573,10 @@
       site_position_options: 'sitePositionOptions',
       partners: 'partners',
       external_brokers: 'externalBrokers',
+      owners: 'owners',
       properties: 'properties',
       customer_requests: 'requests',
+      viewings: 'viewings',
       contracts: 'contracts',
       share_links: 'shareLinks',
       notifications: 'notifications'
@@ -549,8 +618,10 @@
       return perms.has('property_types.manage') || perms.has('settings.manage');
     }
     if (table === 'code_counters') return perms.has('properties.create') || perms.has('property_types.manage') || perms.has('contracts.manage');
+    if (table === 'owners') return perms.has('owners.manage');
     if (table === 'properties') return perms.has('properties.create');
     if (table === 'customer_requests') return perms.has('requests.create');
+    if (table === 'viewings') return perms.has('requests.create') || perms.has('properties.create') || perms.has('contracts.manage');
     if (table === 'contracts') return perms.has('contracts.manage') || perms.has('properties.create');
     if (table === 'partners') return perms.has('partners.manage') || perms.has('properties.create');
     if (table === 'external_brokers' || table === 'share_links') {
@@ -564,8 +635,10 @@
     if (!RE.auth || !activeProfile) return false;
     if (activeProfile.role === 'admin') return true;
     const perms = new Set(activeProfile.permissions || []);
+    if (table === 'owners') return perms.has('owners.manage');
     if (table === 'properties') return perms.has('properties.delete');
     if (table === 'customer_requests') return perms.has('requests.create');
+    if (table === 'viewings') return perms.has('requests.create') || perms.has('properties.delete') || perms.has('contracts.delete');
     if (table === 'contracts') return perms.has('contracts.delete') || perms.has('properties.delete');
     if (table === 'partners' || table === 'external_brokers' || table === 'share_links') {
       return perms.has('partners.manage');
@@ -628,8 +701,10 @@
       site_position_options: 'sitePositionOptions',
       partners: 'partners',
       external_brokers: 'externalBrokers',
+      owners: 'owners',
       properties: 'properties',
       customer_requests: 'requests',
+      viewings: 'viewings',
       contracts: 'contracts',
       share_links: 'shareLinks',
       notifications: 'notifications'
@@ -687,8 +762,10 @@
         site_position_options: 'sitePositionOptions',
         partners: 'partners',
         external_brokers: 'externalBrokers',
+        owners: 'owners',
         properties: 'properties',
         customer_requests: 'requests',
+        viewings: 'viewings',
         contracts: 'contracts',
         share_links: 'shareLinks',
         notifications: 'notifications'
@@ -708,7 +785,7 @@
             state[key][idx] = item;
           }
         } else {
-          if (table === 'properties' || table === 'customer_requests' || table === 'contracts' || table === 'partners' || table === 'notifications') {
+          if (table === 'properties' || table === 'customer_requests' || table === 'viewings' || table === 'owners' || table === 'contracts' || table === 'partners' || table === 'notifications') {
             state[key].unshift(item);
           } else {
             state[key].push(item);
@@ -1054,8 +1131,10 @@
       profilesRes,
       partnersRes,
       brokersRes,
+      ownersRes,
       propsRes,
       reqsRes,
+      viewingsRes,
       contractsRes,
       sharesRes,
       notifsRes,
@@ -1068,8 +1147,10 @@
       client.from('staff_profiles').select('*').order('created_at', { ascending: true }),
       client.from('partners').select('*').order('created_at', { ascending: false }),
       client.from('external_brokers').select('*').order('created_at', { ascending: false }),
+      client.from('owners').select('*').order('created_at', { ascending: false }),
       client.from('properties').select('*').order('created_at', { ascending: false }),
       client.from('customer_requests').select('*').order('created_at', { ascending: false }),
+      client.from('viewings').select('*').order('viewing_date', { ascending: false }).order('created_at', { ascending: false }),
       client.from('contracts').select('*').order('contract_date', { ascending: false }).order('created_at', { ascending: false }),
       client.from('share_links').select('*').order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
@@ -1115,11 +1196,17 @@
       if (Array.isArray(brokersRes.data)) {
         state.externalBrokers = brokersRes.data.map((r) => deserializeRow('external_brokers', r));
       }
+      if (Array.isArray(ownersRes.data)) {
+        state.owners = ownersRes.data.map((r) => deserializeRow('owners', r));
+      }
       if (Array.isArray(propsRes.data)) {
         state.properties = propsRes.data.map((r) => deserializeRow('properties', r));
       }
       if (Array.isArray(reqsRes.data)) {
         state.requests = reqsRes.data.map((r) => deserializeRow('customer_requests', r));
+      }
+      if (Array.isArray(viewingsRes.data)) {
+        state.viewings = viewingsRes.data.map((r) => deserializeRow('viewings', r));
       }
       if (Array.isArray(contractsRes.data)) {
         state.contracts = contractsRes.data.map((r) => deserializeRow('contracts', r));
@@ -1263,8 +1350,14 @@
         }
         migratedCount += await mergeList('properties', sourceData.properties, 'properties');
       }
+      if (canWriteTable('owners')) {
+        migratedCount += await mergeList('owners', sourceData.owners, 'owners');
+      }
       if (canWriteTable('customer_requests')) {
         migratedCount += await mergeList('customer_requests', sourceData.requests, 'requests');
+      }
+      if (canWriteTable('viewings')) {
+        migratedCount += await mergeList('viewings', sourceData.viewings, 'viewings');
       }
       if (canWriteTable('contracts')) {
         migratedCount += await mergeList('contracts', sourceData.contracts, 'contracts');
@@ -1305,8 +1398,10 @@
       'code_counters',
       'partners',
       'external_brokers',
+      'owners',
       'properties',
       'customer_requests',
+      'viewings',
       'contracts',
       'share_links',
       'notifications',

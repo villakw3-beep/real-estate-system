@@ -57,9 +57,30 @@
     });
   }
 
+  function checkUpcomingViewings() {
+    const state = RE.storage.getState();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    (state.viewings || []).forEach((v) => {
+      if (!v || v.status !== 'scheduled' || !v.viewingDate) return;
+      if (String(v.viewingDate).slice(0, 10) === todayIso) {
+        const prop = (state.properties || []).find((p) => p.id === v.propertyId);
+        pushNotification({
+          type: 'viewing_today',
+          title: `موعد معاينة اليوم (${v.viewingTime || 'غير محدد'})`,
+          message: `معاينة للعميل ${v.clientName || 'عميل'}${prop ? ` — العقار [${prop.code}] ${prop.area}` : ''}.`,
+          severity: 'info',
+          linkRoute: 'viewings',
+          linkParam: v.id,
+          dedupeKey: `vw_${v.id}_${todayIso}`
+        });
+      }
+    });
+  }
+
   RE.notifications = {
     push: pushNotification,
     checkExpiringListings,
+    checkUpcomingViewings,
     markRead(id) {
       const state = RE.storage.getState();
       const target = (state.notifications || []).find((n) => n.id === id);
