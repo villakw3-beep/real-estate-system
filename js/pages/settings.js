@@ -108,9 +108,13 @@
                     <input id="st-currency" class="input" value="${esc(s.currency || 'د.ك')}" />
                   </div>
 
-                  <div class="field col-12">
+                  <div class="field col-6">
                     <label>عنوان المكتب</label>
                     <input id="st-address" class="input" value="${esc(s.address || '')}" />
+                  </div>
+                  <div class="field col-6">
+                    <label>رقم الترخيص العقاري</label>
+                    <input id="st-license" class="input" dir="ltr" value="${esc(s.licenseNumber || '')}" placeholder="مثال: 2026/1234" />
                   </div>
 
                   <div class="field col-3"><label>Instagram</label><input id="st-ig" class="input" dir="ltr" value="${esc(s.social?.instagram || '')}" /></div>
@@ -161,6 +165,7 @@
             s.website = body.querySelector('#st-web').value.trim();
             s.currency = body.querySelector('#st-currency').value.trim() || 'د.ك';
             s.address = body.querySelector('#st-address').value.trim();
+            s.licenseNumber = body.querySelector('#st-license').value.trim();
             s.social = {
               instagram: body.querySelector('#st-ig').value.trim(),
               twitter: body.querySelector('#st-tw').value.trim(),

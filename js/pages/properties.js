@@ -99,7 +99,7 @@
           if (filters.governorate && p.governorate !== filters.governorate) return false;
           if (filters.status && p.status !== filters.status) return false;
           if (q) {
-            const hay = `${p.code} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.avenue || ''} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
+            const hay = `${p.code} ${p.plotNo || ''} ${p.typeLabel} ${p.governorate} ${p.area} ${p.block} ${p.avenue || ''} ${p.plotNumber || ''} ${p.street} ${p.sitePosition || ''} ${p.locationText} ${p.civilNumber} ${p.ownerOrContactName || ''} ${p.ownerPhone || ''} ${p.notes || ''} ${p.description || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -146,6 +146,7 @@
                 <button id="view-grid-btn" class="btn btn-sm ${viewMode === 'grid' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">بطاقات</button>
                 <button id="view-table-btn" class="btn btn-sm ${viewMode === 'table' ? 'btn-primary' : 'btn-ghost'}" style="border-radius:0;">جدول</button>
               </div>
+              ${RE.DocumentActions ? RE.DocumentActions.renderButtons() : ''}
               ${canCreate ? `<button id="btn-new-prop" class="btn btn-primary btn-sm">+ إضافة عقار</button>` : ''}
             </div>
           </div>
@@ -332,6 +333,13 @@
       }
 
       paint();
+      if (RE.DocumentActions) {
+        RE.DocumentActions.bind(container, () => {
+          const currentList = getFiltered();
+          const label = activeScopeTab === 'available' ? 'المتاحة' : activeScopeTab === 'drafts' ? 'المسودات' : 'الكل';
+          return RE.DocumentActions.buildPropertiesListDoc(currentList, label);
+        });
+      }
       if (params.focusId) {
         setTimeout(() => RE.ui.openPropertyDetailModal(params.focusId), 60);
       }

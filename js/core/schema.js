@@ -392,6 +392,7 @@
     email: 'info@villa-realestate.kw',
     website: 'https://villa-realestate.kw',
     address: 'الكويت - شرق - برج فيلا التجاري',
+    licenseNumber: '',
     social: {
       instagram: '@villa_realestate_kw',
       twitter: '@villa_re_kw',
@@ -425,6 +426,7 @@
     { id: 'request-form', label: 'إضافة طلب', section: 'العملاء والذكاء', permission: 'requests.create', icon: 'file-plus' },
     { id: 'matching', label: 'المطابقة الذكية', section: 'العملاء والذكاء', permission: 'matching.view', icon: 'sparkles' },
     { id: 'partners', label: 'المكاتب المتعاونة', section: 'التعاون والتقارير', permission: 'partners.manage', icon: 'handshake' },
+    { id: 'contracts', label: 'العقود والعمولات', section: 'التعاون والتقارير', permission: 'properties.view', icon: 'receipt' },
     { id: 'reports', label: 'التقارير والإحصائيات', section: 'التعاون والتقارير', permission: 'reports.view', icon: 'chart' },
     { id: 'notifications', label: 'الإشعارات', section: 'التعاون والتقارير', permission: 'notifications.view', icon: 'bell', badgeKey: 'unreadNotifications' },
     { id: 'users', label: 'إدارة المستخدمين', section: 'النظام', permission: 'users.manage', icon: 'shield' },

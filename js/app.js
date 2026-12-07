@@ -120,6 +120,42 @@
       const requireLogin = RE.storage.getState().settings?.requireLogin !== false;
       logoutBtn.classList.toggle('hidden', !requireLogin);
     }
+
+    // Mobile Bottom Tap Bar
+    const mobileNav = document.getElementById('mobile-bottom-nav');
+    if (mobileNav) {
+      const quickIds = ['dashboard', 'properties', 'property-form', 'contracts'];
+      const quickItems = quickIds
+        .map((id) => RE.NAV_ITEMS.find((it) => it.id === id))
+        .filter((it) => it && RE.auth.can(it.permission));
+
+      mobileNav.innerHTML = `
+        ${quickItems.map((it) => `
+          <button type="button" class="mobile-nav-btn ${currentRoute === it.id ? 'active' : ''}" data-mobile-route="${it.id}">
+            ${RE.ui.icon(it.icon)}
+            <span>${RE.ui.esc(it.label)}</span>
+          </button>
+        `).join('')}
+        <button type="button" class="mobile-nav-btn" id="mobile-nav-more-btn">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          <span>المزيد</span>
+        </button>
+      `;
+
+      mobileNav.querySelectorAll('[data-mobile-route]').forEach((btn) => {
+        btn.onclick = () => {
+          closeMobileSidebar();
+          RE.router.go(btn.dataset.mobileRoute);
+        };
+      });
+      const moreBtn = mobileNav.querySelector('#mobile-nav-more-btn');
+      if (moreBtn) {
+        moreBtn.onclick = () => {
+          document.getElementById('app-sidebar')?.classList.add('open');
+          document.getElementById('sidebar-backdrop')?.classList.add('open');
+        };
+      }
+    }
   }
 
   function updateNotificationUI() {
@@ -342,7 +378,7 @@
     RE.bus.on('sync:status', updateSyncPill);
     RE.bus.on('cloud:remote_change', () => {
       updateNotificationUI();
-      const livePages = new Set(['dashboard', 'properties', 'requests', 'matching', 'partners', 'reports', 'notifications', 'users']);
+      const livePages = new Set(['dashboard', 'properties', 'requests', 'matching', 'partners', 'contracts', 'reports', 'notifications', 'users']);
       const modalOpen = !document.getElementById('modal-root')?.classList.contains('hidden');
       const activeEl = document.activeElement;
       const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');

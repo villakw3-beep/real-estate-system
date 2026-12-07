@@ -251,6 +251,16 @@
         marketer_id: sanitizeFk(src.marketerId, userIds),
         partner_id: sanitizeFk(src.partnerId, partnerIds),
         external_broker_id: sanitizeFk(src.externalBrokerId, brokerIds),
+        plot_no: String(clean.plotNo || ''),
+        property_category: String(clean.propertyCategory || ''),
+        owner_or_contact_name: String(clean.ownerOrContactName || ''),
+        owner_phone: String(clean.ownerPhone || ''),
+        rent_unit_type: String(clean.rentUnitType || ''),
+        exchange_offered_specs: clean.exchangeOfferedSpecs || {},
+        exchange_target_specs: clean.exchangeTargetSpecs || {},
+        property_image_url: String(clean.propertyImageUrl || ''),
+        kroki_file_url: String(clean.krokiFileUrl || ''),
+        kroki_file_type: String(clean.krokiFileType || ''),
         data: clean
       };
     }
@@ -380,6 +390,16 @@
         civilNumber: row.civil_number || baseData.civilNumber || '',
         price: Number(row.price ?? baseData.price) || 0,
         size: Number(row.size ?? baseData.size) || 0,
+        plotNo: row.plot_no || baseData.plotNo || '',
+        propertyCategory: row.property_category || baseData.propertyCategory || '',
+        ownerOrContactName: row.owner_or_contact_name || baseData.ownerOrContactName || '',
+        ownerPhone: row.owner_phone || baseData.ownerPhone || '',
+        rentUnitType: row.rent_unit_type || baseData.rentUnitType || '',
+        exchangeOfferedSpecs: row.exchange_offered_specs || baseData.exchangeOfferedSpecs || {},
+        exchangeTargetSpecs: row.exchange_target_specs || baseData.exchangeTargetSpecs || {},
+        propertyImageUrl: row.property_image_url || baseData.propertyImageUrl || '',
+        krokiFileUrl: row.kroki_file_url || baseData.krokiFileUrl || '',
+        krokiFileType: row.kroki_file_type || baseData.krokiFileType || '',
         createdAt: baseData.createdAt || row.created_at,
         updatedAt: row.updated_at || baseData.updatedAt || row.created_at,
         _version: row.version || 1,
@@ -592,6 +612,14 @@
         state.codeCounters = state.codeCounters || {};
         if (isDelete) delete state.codeCounters[rawRow.prefix];
         else state.codeCounters[rawRow.prefix] = Number(rawRow.counter) || 0;
+        RE.storage.commit({ skipCloud: true });
+        return;
+      }
+      if (table === 'vouchers' && rawRow && !isDelete) {
+        state.vouchers = Array.isArray(state.vouchers) ? state.vouchers : [];
+        const idx = state.vouchers.findIndex((v) => v && v.id === rawRow.id);
+        if (idx >= 0) state.vouchers[idx] = rawRow;
+        else state.vouchers.unshift(rawRow);
         RE.storage.commit({ skipCloud: true });
         return;
       }
@@ -950,7 +978,8 @@
       reqsRes,
       sharesRes,
       notifsRes,
-      mediaRes
+      mediaRes,
+      vouchersRes
     ] = await Promise.all([
       client.from('app_settings').select('*').limit(1),
       client.from('property_types').select('*'),
@@ -963,7 +992,8 @@
       client.from('customer_requests').select('*').order('created_at', { ascending: false }),
       client.from('share_links').select('*').order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
-      client.from('media_assets').select('*')
+      client.from('media_assets').select('*'),
+      client.from('vouchers').select('*').order('created_at', { ascending: false })
     ]);
 
     const firstErr = [settingsRes, typesRes, propsRes, profilesRes].find((r) => r.error)?.error;
@@ -1016,6 +1046,9 @@
       }
       if (Array.isArray(notifsRes.data)) {
         state.notifications = notifsRes.data.map((r) => deserializeRow('notifications', r));
+      }
+      if (vouchersRes && Array.isArray(vouchersRes.data)) {
+        state.vouchers = vouchersRes.data;
       }
       remoteMediaUrls.clear();
       if (Array.isArray(mediaRes.data)) {
@@ -1186,6 +1219,7 @@
       'customer_requests',
       'share_links',
       'notifications',
+      'vouchers',
       'media_assets',
       'staff_profiles'
     ];
@@ -1784,6 +1818,86 @@
     flushQueueNow,
     pullFullState,
     openSyncStatusModal,
-    openConflictModal
+    openConflictModal,
+
+    async checkPlotNoTaken(plotNo, excludeId = '') {
+      const val = String(plotNo || '').trim();
+      if (!val) return false;
+      const localDup = (RE.storage.getState().properties || []).some(
+        (p) => p && !p.isDraft && p.id !== excludeId && String(p.plotNo || '').trim() === val
+      );
+      if (localDup) return true;
+      if (!ready || !client || !activeProfile) return false;
+      try {
+        let q = client.from('properties').select('id').eq('plot_no', val).eq('is_draft', false).limit(1);
+        if (excludeId) q = q.neq('id', excludeId);
+        const { data } = await q;
+        return Array.isArray(data) && data.length > 0;
+      } catch (_) {
+        return false;
+      }
+    },
+
+    async fetchVouchers() {
+      if (!ready || !client || !activeProfile) {
+        return RE.storage.getState().vouchers || [];
+      }
+      const { data, error } = await client.from('vouchers').select('*').order('created_at', { ascending: false });
+      if (error) throw error;
+      const state = RE.storage.getState();
+      applyingRemote = true;
+      try {
+        state.vouchers = Array.isArray(data) ? data : [];
+        RE.storage.commit({ skipCloud: true });
+      } finally {
+        applyingRemote = false;
+      }
+      return state.vouchers;
+    },
+
+    async issueVoucher(payload) {
+      if (!ready || !client || !activeProfile) {
+        throw new Error('يجب أن يكون الاتصال السحابي نشطاً لإصدار السند بأرقام تسلسلية معتمدة.');
+      }
+      const { data, error } = await client.rpc('issue_voucher', { p_payload: payload });
+      if (error) throw error;
+      const state = RE.storage.getState();
+      applyingRemote = true;
+      try {
+        state.vouchers = Array.isArray(state.vouchers) ? state.vouchers : [];
+        if (data && !state.vouchers.some((v) => v.id === data.id)) {
+          state.vouchers.unshift(data);
+        }
+        RE.storage.commit({ skipCloud: true });
+      } finally {
+        applyingRemote = false;
+      }
+      return data;
+    },
+
+    async cancelVoucher(id, reason, cancelledByName = '') {
+      if (!ready || !client || !activeProfile) {
+        throw new Error('يجب أن يكون الاتصال السحابي نشطاً لإلغاء السند.');
+      }
+      const { data, error } = await client.rpc('cancel_voucher', {
+        p_id: id,
+        p_reason: reason,
+        p_cancelled_by_name: cancelledByName
+      });
+      if (error) throw error;
+      const state = RE.storage.getState();
+      applyingRemote = true;
+      try {
+        state.vouchers = Array.isArray(state.vouchers) ? state.vouchers : [];
+        const idx = state.vouchers.findIndex((v) => v && v.id === data.id);
+        if (idx >= 0) state.vouchers[idx] = data;
+        RE.storage.commit({ skipCloud: true });
+      } finally {
+        applyingRemote = false;
+      }
+      return data;
+    }
   };
+
+  RE.sync = RE.cloud;
 })(window);

@@ -53,6 +53,7 @@
       externalBrokers: [],
       shareLinks: [],
       notifications: [],
+      vouchers: [],
       users: [],
       activeUserId: null,
       extensionsData: {

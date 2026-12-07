@@ -58,6 +58,10 @@
       const totalPortfolioValue = props.reduce((s, p) => s + Number(p.price || 0), 0);
 
       container.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="font-size:13px;color:var(--text-muted);font-weight:700;">ملخص الأداء والمؤشرات التحليلية</div>
+          ${RE.DocumentActions ? RE.DocumentActions.renderButtons() : ''}
+        </div>
         <div class="grid grid-4" style="margin-bottom:20px;">
           <div class="kpi-card">
             <div>
@@ -130,6 +134,32 @@
           </div>
         </div>
       `;
+
+      if (RE.DocumentActions) {
+        RE.DocumentActions.bind(container, () => RE.DocumentActions.buildReportDoc({
+          title: 'التقرير التحليلي العام للمنصة',
+          kpis: [
+            { label: 'عدد العقارات', value: String(props.length) },
+            { label: 'المتاح حالياً', value: String(availableCount) },
+            { label: 'تم البيع / التأجير', value: String(soldCount + rentedCount) },
+            { label: 'عدد العملاء الفريدين', value: String(uniqueClients) },
+            { label: 'المكاتب المتعاونة', value: String(partners.length) },
+            { label: 'إجمالي قيمة المخزون', value: formatPrice(totalPortfolioValue) }
+          ],
+          sections: [
+            {
+              title: 'أكثر المناطق طلباً',
+              headers: ['المنطقة', 'عدد الطلبات'],
+              rows: topAreas.length ? topAreas.map((a) => [a.label, String(a.value)]) : [['لا توجد بيانات', '0']]
+            },
+            {
+              title: 'توزيع المخزون حسب النوع',
+              headers: ['النوع', 'العدد'],
+              rows: invByType.length ? invByType.map((t) => [t.label, String(t.value)]) : [['لا توجد بيانات', '0']]
+            }
+          ]
+        }));
+      }
     }
   };
 })(window);

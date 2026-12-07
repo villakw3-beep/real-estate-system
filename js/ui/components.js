@@ -51,7 +51,11 @@
     trash: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
     share: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>',
     sun: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>',
-    moon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+    moon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    receipt: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>',
+    'file-text': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>'
   };
 
   function icon(name) {
@@ -77,9 +81,13 @@
       const rest = ids.filter((id) => id !== prop.mainPhotoId);
       ids.splice(0, ids.length, prop.mainPhotoId, ...rest);
     }
-    return ids
+    const ordered = ids
       .map((id) => ({ id, url: getPhotoUrl(id) }))
       .filter((x) => Boolean(x.url));
+    if (!ordered.length && prop && prop.propertyImageUrl) {
+      return [{ id: 'img_main', url: prop.propertyImageUrl }];
+    }
+    return ordered;
   }
 
   function toast(message, type = 'info') {
@@ -103,18 +111,20 @@
     root.innerHTML = '';
   }
 
-  function openModal({ title, bodyHtml, footerHtml = '', size = '' }) {
+  function openModal({ title, bodyHtml, content, footerHtml = '', size = '', onMount }) {
     const root = document.getElementById('modal-root');
     if (!root) return;
+    const sizeCls = (size === 'xl' || size === 'lg') ? 'modal-lg' : size === 'sm' ? 'modal-sm' : size;
+    const resolvedBody = bodyHtml !== undefined ? bodyHtml : (content || '');
     root.innerHTML = `
-      <div class="modal-dialog ${size}" role="document">
+      <div class="modal-dialog ${sizeCls}" role="document">
         <div class="modal-header">
           <h3 class="modal-title">${title}</h3>
           <button type="button" class="icon-btn" id="modal-close-x" aria-label="إغلاق">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </div>
-        <div class="modal-body">${bodyHtml}</div>
+        <div class="modal-body">${resolvedBody}</div>
         ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
       </div>
     `;
@@ -123,6 +133,9 @@
     root.onclick = (e) => {
       if (e.target === root) closeModal();
     };
+    if (typeof onMount === 'function') {
+      onMount(root.querySelector('.modal-body'), closeModal);
+    }
     return root;
   }
 
@@ -301,7 +314,9 @@
               <div><span style="color:var(--text-muted);">القطعة:</span> <strong>${esc(prop.block || '—')}</strong></div>
               ${prop.avenue ? `<div><span style="color:var(--text-muted);">الجادة:</span> <strong>${esc(prop.avenue)}</strong></div>` : ''}
               <div><span style="color:var(--text-muted);">الشارع:</span> <strong>${esc(prop.street || '—')}</strong></div>
-              <div><span style="color:var(--text-muted);">رقم العقار / القسيمة:</span> <strong>${esc(prop.plotNumber || '—')}</strong></div>
+              <div><span style="color:var(--text-muted);">رقم العقار / القسيمة:</span> <strong>${esc(prop.plotNo || prop.plotNumber || '—')}</strong></div>
+              ${!readonly && (prop.ownerOrContactName || prop.ownerPhone) ? `<div><span style="color:var(--text-muted);">جهة التواصل:</span> <strong>${esc(prop.ownerOrContactName || '—')}${prop.ownerPhone ? ` (${esc(prop.ownerPhone)})` : ''}</strong></div>` : ''}
+              ${!readonly && prop.krokiFileUrl ? `<div><span style="color:var(--text-muted);">مخطط الكروكي:</span> <a class="btn btn-outline btn-sm" href="${esc(prop.krokiFileUrl)}" target="_blank" rel="noopener">عرض / تنزيل الكروكي</a></div>` : ''}
               ${prop.civilNumber ? `<div><span style="color:var(--text-muted);">الرقم الآلي:</span> <strong dir="ltr">${esc(prop.civilNumber)}</strong></div>` : ''}
             ` : ''}
             ${showSpecs ? specCells.map((c) => `
@@ -415,7 +430,7 @@
       ? `<button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>`
       : `
         ${!prop.isDraft && RE.share ? `<button type="button" class="btn btn-primary" id="detail-share-btn">${icon('share')} مشاركة العقار</button>` : ''}
-        <button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} معاينة / تصدير PDF (A4)</button>
+        ${RE.DocumentActions ? RE.DocumentActions.renderButtons() : `<button type="button" class="btn btn-accent" id="detail-pdf-btn">${icon('printer')} معاينة / تصدير PDF (A4)</button>`}
         ${RE.auth.can('properties.create') ? `<button type="button" class="btn btn-outline" id="detail-edit-btn">${icon('edit')} ${prop.isDraft ? 'استكمال المسودة' : 'تعديل البيانات'}</button>` : ''}
         <button type="button" class="btn btn-outline" id="detail-close-btn">إغلاق</button>
       `;
@@ -483,6 +498,9 @@
     const pdfBtn = modal.querySelector('#detail-pdf-btn');
     if (pdfBtn) {
       pdfBtn.onclick = () => RE.pdf.openPreviewModal(prop.id);
+    }
+    if (!readonly && RE.DocumentActions) {
+      RE.DocumentActions.bind(modal, () => RE.DocumentActions.buildPropertyDoc(prop));
     }
     const editBtn = modal.querySelector('#detail-edit-btn');
     if (editBtn) {
@@ -560,6 +578,7 @@
 
   RE.ui = {
     esc,
+    escapeHtml: esc,
     formatPrice,
     formatOfferPrice: (prop) => RE.formatOfferPrice(prop),
     formatDate,
